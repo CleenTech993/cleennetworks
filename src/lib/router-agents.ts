@@ -19,8 +19,8 @@ const HEARTBEAT_SCRIPT = `
 :local wan ""; :do { :set wan [/ip address get [find interface=ether1] address] } on-error={};
 :if ($wan = "") do={ :do { :set wan [/ip address get [find dynamic=yes and disabled=no] address] } on-error={} };
 :local lan ""; :do { :set lan [/ip address get [find interface=netgrid-lan] address] } on-error={};
-:local volt 0; :do { :set volt [/system health get voltage] } on-error={ :do { :set volt [/system health get [find where name=voltage] value] } on-error={} };
-:local temp 0; :do { :set temp [/system health get temperature] } on-error={ :do { :set temp [/system health get [find where name=temperature] value] } on-error={} };
+:local volt 0; :do { :set volt [/system health get voltage] } on-error={};
+:local temp 0; :do { :set temp [/system health get temperature] } on-error={};
 :local mac ""; :do { :set mac [/interface ethernet get ether1 mac-address] } on-error={};
 :if ($mac = "") do={ :do { :set mac [/interface bridge get [find name=netgrid-lan] mac-address] } on-error={} };
 :local umac ""; :do { :local gw [/ip route get [find dst-address="0.0.0.0/0" active=yes] gateway]; :if ($gw != "") do={ :set umac [/ip arp get [find address=$gw] mac-address] } } on-error={};

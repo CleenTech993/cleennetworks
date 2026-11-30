@@ -679,6 +679,14 @@ describe("router.rsc provisioning", () => {
     expect(script).not.toContain("as-value");
     expect(script).toContain(":local res [/ping 8.8.8.8 count=1];");
     expect(script).toContain(":local pr [/ping $ip count=1 interval=300ms]");
+    expect(script).toContain(
+      ":local volt 0; :do { :set volt [/system health get voltage] } on-error={};",
+    );
+    expect(script).toContain(
+      ":local temp 0; :do { :set temp [/system health get temperature] } on-error={};",
+    );
+    expect(script).not.toContain("find where name=voltage");
+    expect(script).not.toContain("find where name=temperature");
   });
 
   it("uses the canonical host even when a tenant has a verified hotspot domain", async () => {
