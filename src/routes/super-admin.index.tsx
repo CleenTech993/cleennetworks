@@ -16,6 +16,7 @@ import {
   Sparkles,
   Server,
   Zap,
+  ShoppingBag,
 } from "lucide-react";
 import {
   AreaChart,
@@ -302,6 +303,13 @@ function Overview() {
               <Download className="h-4 w-4 mr-1" />
               Export Report
             </Button>
+            <Link
+              to="/super-admin/shop"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              Device shop
+            </Link>
           </div>
         }
       />

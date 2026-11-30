@@ -30,6 +30,7 @@ import {
   Stethoscope,
   Command,
   Map,
+  ShoppingBag,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/dashboard-shell";
 import { TenantWhatsAppSupport } from "@/components/tenant-whatsapp-support";
@@ -55,6 +56,7 @@ const ALL_NAV: NavItem[] = [
   },
   { to: "/tenant/hotspot", label: "Hotspot", icon: Wifi, group: "Services" },
   { to: "/tenant/devices", label: "Devices", icon: Smartphone, group: "Services" },
+  { to: "/tenant/shop", label: "Equipment shop", icon: ShoppingBag, group: "Services" },
   { to: "/tenant/pppoe", label: "PPPoE", icon: Network, group: "Services" },
   { to: "/tenant/static-ips", label: "Static IPs", icon: Globe, group: "Services" },
   { to: "/tenant/portal", label: "Captive Portal", icon: Palette, group: "Services" },

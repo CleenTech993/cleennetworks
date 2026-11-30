@@ -1,5 +1,104 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
+type PlatformShopTable<Row, Insert> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Partial<Insert>;
+  Relationships: [];
+};
+type PlatformShopProductRow = {
+  id: string;
+  sku: string;
+  category: string;
+  name: string;
+  description: string;
+  price_kes: number;
+  stock_on_hand: number;
+  stock_reserved: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+type PlatformShopProductInsert = Pick<
+  PlatformShopProductRow,
+  "sku" | "category" | "name" | "price_kes"
+> &
+  Partial<Omit<PlatformShopProductRow, "sku" | "category" | "name" | "price_kes">>;
+type PlatformShopOrderRow = {
+  id: string;
+  order_number: string;
+  tenant_id: string;
+  status: string;
+  payment_status: string;
+  payment_method: string;
+  payment_review_reason: string | null;
+  payment_receipt: string | null;
+  contact_name: string;
+  phone: string;
+  delivery_address: string;
+  delivery_note: string;
+  admin_note: string;
+  tracking_reference: string | null;
+  subtotal_kes: number;
+  total_kes: number;
+  paid_at: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type PlatformShopOrderInsert = Pick<
+  PlatformShopOrderRow,
+  "order_number" | "tenant_id" | "contact_name" | "phone" | "delivery_address"
+> &
+  Partial<
+    Omit<
+      PlatformShopOrderRow,
+      "order_number" | "tenant_id" | "contact_name" | "phone" | "delivery_address"
+    >
+  >;
+type PlatformShopOrderItemRow = {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  sku: string;
+  product_name: string;
+  quantity: number;
+  unit_price_kes: number;
+  line_total_kes: number;
+  created_at: string;
+};
+type PlatformShopOrderItemInsert = Pick<
+  PlatformShopOrderItemRow,
+  "order_id" | "sku" | "product_name" | "quantity" | "unit_price_kes" | "line_total_kes"
+> &
+  Partial<
+    Omit<
+      PlatformShopOrderItemRow,
+      "order_id" | "sku" | "product_name" | "quantity" | "unit_price_kes" | "line_total_kes"
+    >
+  >;
+type PlatformShopStkPaymentRow = {
+  id: string;
+  order_id: string;
+  checkout_request_id: string | null;
+  merchant_request_id: string | null;
+  phone: string;
+  shortcode: string | null;
+  amount_kes: number;
+  status: string;
+  receipt_number: string | null;
+  result_code: string | null;
+  result_description: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type PlatformShopStkPaymentInsert = Pick<
+  PlatformShopStkPaymentRow,
+  "order_id" | "phone" | "amount_kes"
+> &
+  Partial<Omit<PlatformShopStkPaymentRow, "order_id" | "phone" | "amount_kes">>;
+
 type MoodBoostSettingsRow = {
   tenant_id: string;
   enabled: boolean;
@@ -1162,6 +1261,16 @@ export type Database = {
         };
         Relationships: [];
       };
+      platform_shop_products: PlatformShopTable<PlatformShopProductRow, PlatformShopProductInsert>;
+      platform_shop_orders: PlatformShopTable<PlatformShopOrderRow, PlatformShopOrderInsert>;
+      platform_shop_order_items: PlatformShopTable<
+        PlatformShopOrderItemRow,
+        PlatformShopOrderItemInsert
+      >;
+      platform_shop_stk_payments: PlatformShopTable<
+        PlatformShopStkPaymentRow,
+        PlatformShopStkPaymentInsert
+      >;
       platform_commissions: {
         Row: {
           collected_at: string | null;
@@ -3443,6 +3552,40 @@ export type Database = {
         }[];
       };
       check_router_liveness: { Args: { p_stale?: string }; Returns: number };
+      expire_platform_shop_orders: { Args: { p_before?: string }; Returns: number };
+      fail_platform_shop_stk_payment: {
+        Args: {
+          p_checkout_request_id: string;
+          p_result_code: string;
+          p_result_description: string;
+        };
+        Returns: boolean;
+      };
+      place_platform_shop_order: {
+        Args: {
+          p_contact_name: string;
+          p_delivery_address: string;
+          p_delivery_note: string;
+          p_items: Json;
+          p_phone: string;
+          p_tenant_id: string;
+        };
+        Returns: {
+          order_id: string;
+          order_number: string;
+          total_kes: number;
+        }[];
+      };
+      record_platform_shop_stk_transaction: {
+        Args: {
+          p_amount_kes: number;
+          p_checkout_request_id: string;
+          p_receipt_number: string;
+          p_shortcode: string;
+          p_transaction_time: string;
+        };
+        Returns: string;
+      };
       claim_platform_invoice_emails: {
         Args: { p_limit?: number; p_now?: string };
         Returns: {

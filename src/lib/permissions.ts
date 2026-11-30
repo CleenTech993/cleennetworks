@@ -26,6 +26,7 @@ const PAGE_ROLES: Record<string, AppRole[]> = {
   "/tenant/network-doctor": [A, T],
   "/tenant/hotspot": [A, T],
   "/tenant/devices": [A, T, S],
+  "/tenant/shop": [A],
   "/tenant/pppoe": [A, T],
   "/tenant/static-ips": [A, T],
   "/tenant/portal": [A],

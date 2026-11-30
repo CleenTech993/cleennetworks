@@ -16,6 +16,7 @@ import {
   Building2,
   Mail,
   UserRound,
+  ShoppingBag,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -297,6 +298,24 @@ function Overview() {
           </div>
           <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
         </Link>
+
+        {isAdmin && (
+          <Link
+            to="/tenant/shop"
+            className="rounded-xl border bg-card p-4 hover:border-primary/50 hover:bg-muted/30 transition-all flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">Network equipment</p>
+                <p className="text-xs text-muted-foreground">Shop platform devices</p>
+              </div>
+            </div>
+            <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+          </Link>
+        )}
       </div>
 
       {/* Top Telemetry KPI Cards */}

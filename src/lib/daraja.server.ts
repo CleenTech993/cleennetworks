@@ -331,6 +331,7 @@ export async function startPlatformDarajaStkPush(input: {
   callbackUrl: string;
   accountReference: string;
   tillShortcode: string;
+  description?: string;
 }): Promise<{ checkoutRequestId: string; merchantRequestId: string }> {
   const secrets = await loadPlatformServiceSecrets();
   const environment = secrets.PLATFORM_MPESA_ENV;
@@ -360,7 +361,7 @@ export async function startPlatformDarajaStkPush(input: {
     {
       ...input,
       tenantId: "platform",
-      description: "Platform invoice",
+      description: input.description ?? "Platform invoice",
     },
   );
 }

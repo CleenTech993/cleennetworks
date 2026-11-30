@@ -13,6 +13,7 @@ const pages = [
   "/tenant/customers",
   "/tenant/sessions",
   "/tenant/inventory",
+  "/tenant/shop",
   "/tenant/payments",
   "/tenant/sms",
   "/tenant/tickets",
@@ -51,6 +52,11 @@ describe("tenant console page access", () => {
     ]));
   it("billing agents never see inventory", () =>
     expect(canAccessPage(["billing_agent"], "/tenant/inventory")).toBe(false));
+  it("equipment shop is tenant-admin only", () => {
+    expect(canAccessPage(["tenant_admin"], "/tenant/shop")).toBe(true);
+    expect(canAccessPage(["technician"], "/tenant/shop")).toBe(false);
+    expect(canAccessPage(["billing_agent"], "/tenant/shop")).toBe(false);
+  });
   it("backup and migration are tenant-admin only", () => {
     expect(canAccessPage(["tenant_admin"], "/tenant/migration")).toBe(true);
     expect(canAccessPage(["technician"], "/tenant/migration")).toBe(false);

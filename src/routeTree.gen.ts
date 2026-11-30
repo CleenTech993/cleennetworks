@@ -39,6 +39,7 @@ import { Route as SuperAdminMoodBoostRouteImport } from './routes/super-admin.mo
 import { Route as SuperAdminNocRouteImport } from './routes/super-admin.noc'
 import { Route as SuperAdminPaymentsRouteImport } from './routes/super-admin.payments'
 import { Route as SuperAdminSettlementsRouteImport } from './routes/super-admin.settlements'
+import { Route as SuperAdminShopRouteImport } from './routes/super-admin.shop'
 import { Route as SuperAdminTenantsRouteImport } from './routes/super-admin.tenants'
 import { Route as SuperAdminUsersRouteImport } from './routes/super-admin.users'
 import { Route as SupportSessionSessionIdRouteImport } from './routes/support-session.$sessionId'
@@ -66,6 +67,7 @@ import { Route as TenantRecoveryRouteImport } from './routes/tenant.recovery'
 import { Route as TenantRoutersRouteImport } from './routes/tenant.routers'
 import { Route as TenantSessionsRouteImport } from './routes/tenant.sessions'
 import { Route as TenantSettingsRouteImport } from './routes/tenant.settings'
+import { Route as TenantShopRouteImport } from './routes/tenant.shop'
 import { Route as TenantSmsRouteImport } from './routes/tenant.sms'
 import { Route as TenantStaticIpsRouteImport } from './routes/tenant.static-ips'
 import { Route as TenantTeamRouteImport } from './routes/tenant.team'
@@ -266,6 +268,11 @@ const SuperAdminSettlementsRoute = SuperAdminSettlementsRouteImport.update({
   path: '/settlements',
   getParentRoute: () => SuperAdminRoute,
 } as any)
+const SuperAdminShopRoute = SuperAdminShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
+  getParentRoute: () => SuperAdminRoute,
+} as any)
 const SuperAdminTenantsRoute = SuperAdminTenantsRouteImport.update({
   id: '/tenants',
   path: '/tenants',
@@ -399,6 +406,11 @@ const TenantSessionsRoute = TenantSessionsRouteImport.update({
 const TenantSettingsRoute = TenantSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantShopRoute = TenantShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantSmsRoute = TenantSmsRouteImport.update({
@@ -700,6 +712,7 @@ export interface FileRoutesByFullPath {
   '/super-admin/noc': typeof SuperAdminNocRoute
   '/super-admin/payments': typeof SuperAdminPaymentsRoute
   '/super-admin/settlements': typeof SuperAdminSettlementsRoute
+  '/super-admin/shop': typeof SuperAdminShopRoute
   '/super-admin/tenants': typeof SuperAdminTenantsRoute
   '/super-admin/users': typeof SuperAdminUsersRoute
   '/support-session/$sessionId': typeof SupportSessionSessionIdRoute
@@ -726,6 +739,7 @@ export interface FileRoutesByFullPath {
   '/tenant/routers': typeof TenantRoutersRouteWithChildren
   '/tenant/sessions': typeof TenantSessionsRoute
   '/tenant/settings': typeof TenantSettingsRoute
+  '/tenant/shop': typeof TenantShopRoute
   '/tenant/sms': typeof TenantSmsRoute
   '/tenant/static-ips': typeof TenantStaticIpsRoute
   '/tenant/team': typeof TenantTeamRoute
@@ -804,6 +818,7 @@ export interface FileRoutesByTo {
   '/super-admin/noc': typeof SuperAdminNocRoute
   '/super-admin/payments': typeof SuperAdminPaymentsRoute
   '/super-admin/settlements': typeof SuperAdminSettlementsRoute
+  '/super-admin/shop': typeof SuperAdminShopRoute
   '/super-admin/tenants': typeof SuperAdminTenantsRoute
   '/super-admin/users': typeof SuperAdminUsersRoute
   '/support-session/$sessionId': typeof SupportSessionSessionIdRoute
@@ -830,6 +845,7 @@ export interface FileRoutesByTo {
   '/tenant/routers': typeof TenantRoutersRouteWithChildren
   '/tenant/sessions': typeof TenantSessionsRoute
   '/tenant/settings': typeof TenantSettingsRoute
+  '/tenant/shop': typeof TenantShopRoute
   '/tenant/sms': typeof TenantSmsRoute
   '/tenant/static-ips': typeof TenantStaticIpsRoute
   '/tenant/team': typeof TenantTeamRoute
@@ -912,6 +928,7 @@ export interface FileRoutesById {
   '/super-admin/noc': typeof SuperAdminNocRoute
   '/super-admin/payments': typeof SuperAdminPaymentsRoute
   '/super-admin/settlements': typeof SuperAdminSettlementsRoute
+  '/super-admin/shop': typeof SuperAdminShopRoute
   '/super-admin/tenants': typeof SuperAdminTenantsRoute
   '/super-admin/users': typeof SuperAdminUsersRoute
   '/support-session/$sessionId': typeof SupportSessionSessionIdRoute
@@ -938,6 +955,7 @@ export interface FileRoutesById {
   '/tenant/routers': typeof TenantRoutersRouteWithChildren
   '/tenant/sessions': typeof TenantSessionsRoute
   '/tenant/settings': typeof TenantSettingsRoute
+  '/tenant/shop': typeof TenantShopRoute
   '/tenant/sms': typeof TenantSmsRoute
   '/tenant/static-ips': typeof TenantStaticIpsRoute
   '/tenant/team': typeof TenantTeamRoute
@@ -1021,6 +1039,7 @@ export interface FileRouteTypes {
     | '/super-admin/noc'
     | '/super-admin/payments'
     | '/super-admin/settlements'
+    | '/super-admin/shop'
     | '/super-admin/tenants'
     | '/super-admin/users'
     | '/support-session/$sessionId'
@@ -1047,6 +1066,7 @@ export interface FileRouteTypes {
     | '/tenant/routers'
     | '/tenant/sessions'
     | '/tenant/settings'
+    | '/tenant/shop'
     | '/tenant/sms'
     | '/tenant/static-ips'
     | '/tenant/team'
@@ -1125,6 +1145,7 @@ export interface FileRouteTypes {
     | '/super-admin/noc'
     | '/super-admin/payments'
     | '/super-admin/settlements'
+    | '/super-admin/shop'
     | '/super-admin/tenants'
     | '/super-admin/users'
     | '/support-session/$sessionId'
@@ -1151,6 +1172,7 @@ export interface FileRouteTypes {
     | '/tenant/routers'
     | '/tenant/sessions'
     | '/tenant/settings'
+    | '/tenant/shop'
     | '/tenant/sms'
     | '/tenant/static-ips'
     | '/tenant/team'
@@ -1232,6 +1254,7 @@ export interface FileRouteTypes {
     | '/super-admin/noc'
     | '/super-admin/payments'
     | '/super-admin/settlements'
+    | '/super-admin/shop'
     | '/super-admin/tenants'
     | '/super-admin/users'
     | '/support-session/$sessionId'
@@ -1258,6 +1281,7 @@ export interface FileRouteTypes {
     | '/tenant/routers'
     | '/tenant/sessions'
     | '/tenant/settings'
+    | '/tenant/shop'
     | '/tenant/sms'
     | '/tenant/static-ips'
     | '/tenant/team'
@@ -1576,6 +1600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperAdminSettlementsRouteImport
       parentRoute: typeof SuperAdminRoute
     }
+    '/super-admin/shop': {
+      id: '/super-admin/shop'
+      path: '/shop'
+      fullPath: '/super-admin/shop'
+      preLoaderRoute: typeof SuperAdminShopRouteImport
+      parentRoute: typeof SuperAdminRoute
+    }
     '/super-admin/tenants': {
       id: '/super-admin/tenants'
       path: '/tenants'
@@ -1763,6 +1794,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/tenant/settings'
       preLoaderRoute: typeof TenantSettingsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/tenant/shop': {
+      id: '/tenant/shop'
+      path: '/shop'
+      fullPath: '/tenant/shop'
+      preLoaderRoute: typeof TenantShopRouteImport
       parentRoute: typeof TenantRoute
     }
     '/tenant/sms': {
@@ -2132,6 +2170,7 @@ interface SuperAdminRouteChildren {
   SuperAdminNocRoute: typeof SuperAdminNocRoute
   SuperAdminPaymentsRoute: typeof SuperAdminPaymentsRoute
   SuperAdminSettlementsRoute: typeof SuperAdminSettlementsRoute
+  SuperAdminShopRoute: typeof SuperAdminShopRoute
   SuperAdminTenantsRoute: typeof SuperAdminTenantsRoute
   SuperAdminUsersRoute: typeof SuperAdminUsersRoute
   SuperAdminIndexRoute: typeof SuperAdminIndexRoute
@@ -2146,6 +2185,7 @@ const SuperAdminRouteChildren: SuperAdminRouteChildren = {
   SuperAdminNocRoute: SuperAdminNocRoute,
   SuperAdminPaymentsRoute: SuperAdminPaymentsRoute,
   SuperAdminSettlementsRoute: SuperAdminSettlementsRoute,
+  SuperAdminShopRoute: SuperAdminShopRoute,
   SuperAdminTenantsRoute: SuperAdminTenantsRoute,
   SuperAdminUsersRoute: SuperAdminUsersRoute,
   SuperAdminIndexRoute: SuperAdminIndexRoute,
@@ -2191,6 +2231,7 @@ interface TenantRouteChildren {
   TenantRoutersRoute: typeof TenantRoutersRouteWithChildren
   TenantSessionsRoute: typeof TenantSessionsRoute
   TenantSettingsRoute: typeof TenantSettingsRoute
+  TenantShopRoute: typeof TenantShopRoute
   TenantSmsRoute: typeof TenantSmsRoute
   TenantStaticIpsRoute: typeof TenantStaticIpsRoute
   TenantTeamRoute: typeof TenantTeamRoute
@@ -2224,6 +2265,7 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantRoutersRoute: TenantRoutersRouteWithChildren,
   TenantSessionsRoute: TenantSessionsRoute,
   TenantSettingsRoute: TenantSettingsRoute,
+  TenantShopRoute: TenantShopRoute,
   TenantSmsRoute: TenantSmsRoute,
   TenantStaticIpsRoute: TenantStaticIpsRoute,
   TenantTeamRoute: TenantTeamRoute,

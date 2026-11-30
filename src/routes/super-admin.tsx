@@ -11,12 +11,14 @@ import {
   History,
   Megaphone,
   Sparkles,
+  ShoppingBag,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/dashboard-shell";
 import { requireConsole } from "@/lib/auth-guard";
 
 const nav: NavItem[] = [
   { to: "/super-admin", label: "Overview", icon: LayoutDashboard },
+  { to: "/super-admin/shop", label: "Device Shop", icon: ShoppingBag, group: "Platform" },
   { to: "/super-admin/noc", label: "NOC", icon: Radar, group: "Platform" },
   { to: "/super-admin/tenants", label: "Tenants", icon: Building2, group: "Platform" },
   { to: "/super-admin/payments", label: "Platform C2B", icon: Wallet, group: "Platform" },

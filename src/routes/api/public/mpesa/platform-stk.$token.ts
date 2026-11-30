@@ -87,13 +87,21 @@ export const Route = createFileRoute("/api/public/mpesa/platform-stk/$token")({
         }
 
         if (String(stkCallback.ResultCode) !== "0") {
-          const { error } = await supabaseAdmin
+          const { error: shopError } = await supabaseAdmin.rpc("fail_platform_shop_stk_payment", {
+            p_checkout_request_id: stkCallback.CheckoutRequestID,
+            p_result_code: String(stkCallback.ResultCode),
+            p_result_description: stkCallback.ResultDesc ?? "M-Pesa payment was not completed",
+          });
+          const { error: invoiceError } = await supabaseAdmin
             .from("platform_stk_payments")
             .update({ status: "failed", updated_at: new Date().toISOString() })
             .eq("checkout_request_id", stkCallback.CheckoutRequestID)
             .eq("status", "pending");
-          if (error) {
-            console.error("Platform STK failure callback could not be recorded", error);
+          if (shopError || invoiceError) {
+            console.error("Platform STK failure callback could not be recorded", {
+              shopError,
+              invoiceError,
+            });
             return Response.json(
               { ResultCode: 1, ResultDesc: "Could not record payment result" },
               { status: 503 },
@@ -111,7 +119,7 @@ export const Route = createFileRoute("/api/public/mpesa/platform-stk/$token")({
         if (
           typeof transactionId !== "string" ||
           !/^[A-Z0-9]{6,40}$/i.test(transactionId) ||
-          !Number.isFinite(amount) ||
+          !Number.isSafeInteger(amount) ||
           amount <= 0 ||
           !occurredAt
         ) {
@@ -120,6 +128,46 @@ export const Route = createFileRoute("/api/public/mpesa/platform-stk/$token")({
             { ResultCode: 1, ResultDesc: "Invalid transaction details" },
             { status: 503 },
           );
+        }
+
+        const { data: shopResult, error: shopError } = await supabaseAdmin.rpc(
+          "record_platform_shop_stk_transaction",
+          {
+            p_checkout_request_id: stkCallback.CheckoutRequestID,
+            p_receipt_number: transactionId,
+            p_shortcode: config.shortcode,
+            p_amount_kes: amount,
+            p_transaction_time: occurredAt,
+          },
+        );
+        if (shopError) {
+          console.error("Platform shop STK transaction recording failed", shopError);
+          return Response.json(
+            { ResultCode: 1, ResultDesc: "Could not record payment" },
+            { status: 503 },
+          );
+        }
+
+        if (shopResult && shopResult !== "unmatched") {
+          if (
+            ![
+              "matched",
+              "amount_mismatch",
+              "order_not_pending",
+              "late_payment",
+              "duplicate",
+            ].includes(shopResult)
+          ) {
+            console.error(
+              "Platform shop STK returned an unexpected transaction status",
+              shopResult,
+            );
+            return Response.json(
+              { ResultCode: 1, ResultDesc: "Could not process payment" },
+              { status: 503 },
+            );
+          }
+          return Response.json({ ResultCode: 0, ResultDesc: "Payment result recorded" });
         }
 
         const { data: result, error } = await supabaseAdmin.rpc("record_platform_stk_transaction", {

@@ -33,6 +33,8 @@ beforeEach(() => {
   h.db = new FakeDb().seed("platform_mpesa_config", [
     { id: 1, shortcode: "123456", c2b_callback_token: TOKEN },
   ]);
+  h.db.rpcs.record_platform_shop_stk_transaction = () => ({ data: "unmatched" });
+  h.db.rpcs.fail_platform_shop_stk_payment = () => ({ data: false });
   h.db.rpcs.record_platform_stk_transaction = () => ({ data: "matched" });
 });
 
@@ -55,6 +57,20 @@ describe("platform Buy Goods STK callback", () => {
       p_shortcode: "123456",
       p_amount: 18,
     });
+  });
+
+  it("records a successful shop payment without routing it to commission invoices", async () => {
+    h.db.rpcs.record_platform_shop_stk_transaction = () => ({ data: "matched" });
+    const response = await call(Route, "POST", {
+      params: { token: TOKEN },
+      body: callback,
+    });
+
+    expect(response.status).toBe(200);
+    expect(h.db.log.some((entry) => entry.op === "record_platform_shop_stk_transaction")).toBe(
+      true,
+    );
+    expect(h.db.log.some((entry) => entry.op === "record_platform_stk_transaction")).toBe(false);
   });
 
   it("rejects an invalid token and invalid successful callback metadata", async () => {
@@ -92,5 +108,6 @@ describe("platform Buy Goods STK callback", () => {
 
     expect(response.status).toBe(200);
     expect(h.db.rows("platform_stk_payments")[0]?.status).toBe("failed");
+    expect(h.db.log.some((entry) => entry.op === "fail_platform_shop_stk_payment")).toBe(true);
   });
 });
