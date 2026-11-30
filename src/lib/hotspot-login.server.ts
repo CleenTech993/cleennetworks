@@ -131,12 +131,18 @@ ${writeLoginPage(a)}
 `;
 }
 
+<<<<<<< HEAD
 /** Router-side variables for the login page snippets: the hotspot folder (inside flash/ when the router has one). */
 export const ROUTEROS_PICK_HTML_DIR = `
 :local ngDir "hotspot"
 # Routers with a "flash" folder keep everything outside it in RAM, so the pages must live inside it
 # or the captive-portal redirect is gone after every reboot / power cut.
 :do { :if ([:len [/file find where name="flash"]] > 0) do={ :set ngDir "flash/hotspot" } } on-error={}
+=======
+/** Router-side variables for the login page snippets (RouterOS's default hotspot folder). */
+export const ROUTEROS_PICK_HTML_DIR = `
+:local ngDir "hotspot"
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 :local ngFile ($ngDir . "/login.html")
 `;
 

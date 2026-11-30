@@ -63,8 +63,12 @@ describe("buildTvSyncLines", () => {
       ],
       NOW,
     ).join("\n");
+<<<<<<< HEAD
     expect(out).toContain(':local ngTvWanted ",AA:BB:CC:DD:EE:01,"');
     expect(out).not.toContain(":toarray");
+=======
+    expect(out).toContain(':toarray "AA:BB:CC:DD:EE:01"');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).not.toContain("EE:02");
     expect(out).not.toContain("EE:03");
     expect(out).toContain('add name="AA:BB:CC:DD:EE:01" password="" server=netgrid-hs');
@@ -72,7 +76,11 @@ describe("buildTvSyncLines", () => {
   });
   it("still emits cleanup when no TV is active, so expired TVs are cut off", () => {
     const out = buildTvSyncLines([], NOW).join("\n");
+<<<<<<< HEAD
     expect(out).toContain(':local ngTvWanted ","');
+=======
+    expect(out).toContain(':toarray ""');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).toContain("/ip hotspot ip-binding");
     expect(out).toContain("remove $b");
     expect(out).toContain("ip hotspot active remove");
@@ -96,6 +104,7 @@ describe("buildTvSyncLines", () => {
     expect(out).toContain("profile=netgrid-tv-s1500-8000");
     expect(out).toContain('/ip hotspot active remove [find where user="AA:BB:CC:DD:EE:01"]');
     expect(out).toContain("mac-auth-mode=mac-as-username");
+<<<<<<< HEAD
     // MAC login is switched on only when the hotspot profile is not already set up for it
     expect(out).toContain('[:typeof [:find $ngLb ",mac,"]] = "nil"');
   });
@@ -107,13 +116,19 @@ describe("buildTvSyncLines", () => {
     expect(out).toContain('(("" . [get $ngU mac-address]) != "AA:BB:CC:DD:EE:01")');
     expect(out).toContain('("" . [get $ngP rate-limit]) != "1500k/8000k"');
     expect(out).not.toMatch(/\bset \[find where name=/);
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
   it("never emits an address that fails validation", () => {
     const out = buildTvSyncLines(
       [{ mac_address: 'AA"; :log error "x', status: "active", expires_at: FUTURE }],
       NOW,
     ).join("\n");
+<<<<<<< HEAD
     expect(out).toContain(':local ngTvWanted ","');
+=======
+    expect(out).toContain(':toarray ""');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).not.toContain(":log error");
   });
 });

@@ -256,8 +256,13 @@ describe("sync script scoping", () => {
   it("installs customer egress restrictions for hotspot and PPPoE on full sync", async () => {
     const { res, text } = await sync(await issueDeviceToken(R1));
     expect(res.status).toBe(200);
+<<<<<<< HEAD
     expect(text).toMatch(/comment="netgrid-egress-tcp-hotspot ng:[0-9a-f]{16}"/);
     expect(text).toMatch(/comment="netgrid-egress-tcp-pppoe ng:[0-9a-f]{16}"/);
+=======
+    expect(text).toContain('comment="netgrid-egress-tcp-hotspot"');
+    expect(text).toContain('comment="netgrid-egress-tcp-pppoe"');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(text).toContain("protocol=gre action=drop");
     expect(text).toContain("protocol=ipsec-esp action=drop");
     expect(text).not.toContain("dst-port=443");
@@ -296,6 +301,7 @@ describe("sync script scoping", () => {
     expect(text).toContain("UNUSED2345");
     expect(text).toContain("USED22345A");
     for (const s of ["EXPIRED234", "RIVALCODE2"]) expect(text).not.toContain(s);
+<<<<<<< HEAD
     expect(text).toContain(':local ngVouchers ",UNUSED2345,USED22345A,"');
     expect(text).not.toContain(":toarray");
     expect(text).toContain(`sync/${token}?vouchers=1`);
@@ -306,6 +312,14 @@ describe("sync script scoping", () => {
     // a normal sync must not blindly rebuild PPPoE secrets or scripts
     expect(text).not.toContain('remove [find comment="netgrid"]');
     expect(text).toContain("netgrid-boot");
+=======
+    expect(text).toContain(':local ngCurrentVouchers [:toarray "UNUSED2345,USED22345A"]');
+    expect(text).toContain(`sync/${token}?vouchers=1`);
+    expect(text).toContain('interval=10s on-event="/system script run netgrid-voucher-sync"');
+    expect(text).toContain(
+      "/ip hotspot set [find name=netgrid-hs] idle-timeout=none keepalive-timeout=none",
+    );
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(text).not.toContain("idle-timeout=0s keepalive-timeout=0s");
   });
 
@@ -470,12 +484,20 @@ describe("sync script scoping", () => {
     expect(res.status).toBe(200);
     expect(text).toContain('name="UNUSED2345"');
     expect(text).toContain('name="USED22345A"');
+<<<<<<< HEAD
     expect(text).toContain(':local ngVouchers ",UNUSED2345,USED22345A,"');
+=======
+    expect(text).toContain(':local ngCurrentVouchers [:toarray "UNUSED2345,USED22345A"]');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(text).not.toContain("EXPIRED234");
     expect(text).not.toContain("RIVALCODE2");
     expect(text).not.toContain("alicepass1");
     expect(text).not.toContain("/ppp secret");
+<<<<<<< HEAD
     expect(text).toContain(':local ngTvWanted ",AA:BB:CC:DD:EE:02,"');
+=======
+    expect(text).toContain(':toarray "AA:BB:CC:DD:EE:02"');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(text).toContain('find where comment="netgrid-tv"');
     expect(text).not.toContain("AA:BB:CC:DD:EE:04");
     expect(text).not.toContain("AA:BB:CC:DD:EE:06");
@@ -524,6 +546,7 @@ describe("sync script scoping", () => {
     expect(text).not.toContain("/ppp secret");
   });
 
+<<<<<<< HEAD
   it("answers the 10 second poll with a one-line script when nothing changed (no router work, no config writes)", async () => {
     const token = await issueDeviceToken(R1);
     const poll = async (hash?: string) =>
@@ -580,6 +603,8 @@ describe("sync script scoping", () => {
     expect(text).not.toMatch(/:do \{ remove \[find where name=netgrid-heartbeat\] \} on-error/);
   });
 
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   it("applies package speed to existing vouchers in the lightweight poll", async () => {
     const token = await issueDeviceToken(R1);
     h.db
@@ -723,11 +748,18 @@ describe("router.rsc provisioning", () => {
     for (const earlier of [
       "add name=netgrid-hs-pool",
       "/ip hotspot profile",
+<<<<<<< HEAD
       "add name=netgrid-hs interface=netgrid-lan",
       "/system scheduler add name=netgrid-sync interval=5m",
       "/system scheduler add name=netgrid-voucher-sync interval=10s",
       "/system scheduler add name=netgrid-heartbeat",
       "start-time=startup",
+=======
+      ":do { add name=netgrid-hs interface=netgrid-lan",
+      "add name=netgrid-sync interval=5m",
+      "add name=netgrid-voucher-sync interval=10s",
+      "add name=netgrid-heartbeat",
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     ]) {
       expect(at(earlier), earlier).toBeLessThan(portMove);
     }
@@ -741,8 +773,13 @@ describe("router.rsc provisioning", () => {
     expect(firstFetchOfPage).toBeGreaterThan(
       script.indexOf("/interface bridge port add bridge=netgrid-lan"),
     );
+<<<<<<< HEAD
     expect(script.indexOf("add name=netgrid-hs interface")).toBeLessThan(firstFetchOfPage);
     expect(script.indexOf("add service-name=netgrid interface=netgrid-lan")).toBeLessThan(
+=======
+    expect(script.indexOf(":do { add name=netgrid-hs interface")).toBeLessThan(firstFetchOfPage);
+    expect(script.indexOf(":do { add service-name=netgrid interface=netgrid-lan")).toBeLessThan(
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
       firstFetchOfPage,
     );
   });
@@ -777,11 +814,18 @@ describe("router.rsc provisioning", () => {
     expect(stripped).not.toMatch(/\\\$/);
   });
 
+<<<<<<< HEAD
   it("picks the hotspot folder at run time (flash/ on routers that have it) and never calls reset-html", async () => {
     const script = await (await rsc(BOOT1)).text();
     expect(script).toContain(':local ngDir "hotspot"');
     expect(script).toContain("html-directory=$ngDir");
     expect(script).toContain('"flash/hotspot"');
+=======
+  it("uses RouterOS's standard hotspot folder and never calls the unverified reset-html", async () => {
+    const script = await (await rsc(BOOT1)).text();
+    expect(script).toContain("html-directory=hotspot");
+    expect(script).not.toContain("flash/hotspot");
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(script).not.toContain("reset-html");
   });
 

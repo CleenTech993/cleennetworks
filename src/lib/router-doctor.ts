@@ -10,7 +10,11 @@
 // Plain $ (not \$): inside a braced script source that is how RouterOS wants variables written.
 // Strings avoid "[" so there is no doubt about command substitution inside quotes.
 
+<<<<<<< HEAD
 export const DOCTOR_VERSION = "v2";
+=======
+export const DOCTOR_VERSION = "v1";
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 const HOST = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i;
 
@@ -53,9 +57,15 @@ export function doctorLines(portalHost?: string | null): string[] {
   put(':if ($n > 0) do={ :put ("OK    Voucher users on this router: " . $n) } else={ :put "WARN  No voucher users on this router. Vouchers reach the router with the sync (every 2 minutes). If this stays 0 after the sync, see the sync section below." }');
   put(':put ("INFO  Logged-in hotspot users: " . [:len [/ip hotspot active find]] . ", devices seen: " . [:len [/ip hotspot host find]])');
   put(":do {");
+<<<<<<< HEAD
   put('  :local body [/file get [/file find where name="hotspot/login.html" or name="flash/hotspot/login.html"] contents]');
   put('  :if ([:typeof [:find $body "netgrid:"]] != "nil") do={ :put "OK    Hotspot login page sends customers to the portal" } else={ :put "WARN  Hotspot login page is not the NetGrid redirect, so customers see MikroTik\'s own login page. The sync restores it." }');
   put('} on-error={ :put "WARN  hotspot/login.html (or flash/hotspot/login.html) not found. The sync installs it." }');
+=======
+  put('  :local body [/file get [/file find where name="hotspot/login.html"] contents]');
+  put('  :if ([:typeof [:find $body "netgrid:"]] != "nil") do={ :put "OK    Hotspot login page sends customers to the portal" } else={ :put "WARN  Hotspot login page is not the NetGrid redirect, so customers see MikroTik\'s own login page. The sync restores it." }');
+  put('} on-error={ :put "WARN  hotspot/login.html not found. The sync installs it." }');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   put(":do {");
   put("  :local ip [:resolve hotspot.netgrid]");
   put('  :put ("OK    hotspot.netgrid resolves to " . $ip)');
@@ -106,7 +116,11 @@ export function doctorLines(portalHost?: string | null): string[] {
   // 6. Settings that commonly surprise people
   put("");
   put(':put "--- Settings that can block customers ---"');
+<<<<<<< HEAD
   put(':if ([:len [/ip firewall mangle find where comment~"^netgrid-ttl-enforce"]] > 0) do={ :put "WARN  Anti-tethering is ON. Customers behind their own router, an access point in router mode, or sharing their phone hotspot will have NO internet. Turn it off on the router page in the dashboard if that is not intended." } else={ :put "OK    Anti-tethering is off" }');
+=======
+  put(':if ([:len [/ip firewall mangle find where comment="netgrid-ttl-enforce"]] > 0) do={ :put "WARN  Anti-tethering is ON. Customers behind their own router, an access point in router mode, or sharing their phone hotspot will have NO internet. Turn it off on the router page in the dashboard if that is not intended." } else={ :put "OK    Anti-tethering is off" }');
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
   put("");
   put(':put "=== end of report ==="');

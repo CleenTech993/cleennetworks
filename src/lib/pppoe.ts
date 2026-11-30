@@ -1,7 +1,10 @@
 // PPPoE client helpers. Pure functions (no env / DB access) so they are unit-testable.
 import { expiryFrom } from "./duration";
 import { routerOsRateLimit } from "./routeros-rate-limit";
+<<<<<<< HEAD
 import { buildNameSet } from "./routeros-script";
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 // Credentials end up inside generated RouterOS scripts, so they are restricted to a
 // character set that can never break out of a quoted string.
@@ -111,6 +114,7 @@ export function pppoeFupExceeded(
 /**
  * RouterOS lines that make the router's PPP secrets match the platform.
  *
+<<<<<<< HEAD
  * This used to remove every NetGrid secret and add them all again on each sync (every 5 minutes), then
  * compare "before" and "after" to decide whom to disconnect. Two things went wrong with that:
  *
@@ -131,6 +135,15 @@ export function pppoeFupExceeded(
  *    live session: RouterOS does NOT drop a live session when its secret disappears.
  *  - The list of valid usernames is sent in chunks (RouterOS 6 cuts strings at 4096 bytes; a cut list
  *    would make every client after the cut look "no longer valid").
+=======
+ *  - Each package with a speed limit gets its own PPP profile (rate-limit), created or updated in
+ *    place. Clients without a limited package use the shared default profile.
+ *  - Secrets are rebuilt every sync. Expired / suspended / deleted clients simply stop being
+ *    emitted, so they can no longer log in.
+ *  - RouterOS does NOT drop a live session when its secret disappears, so before rebuilding we
+ *    remember every netgrid secret and its profile's speed limit. Afterwards, any client that is
+ *    gone or whose profile, address or speed changed has its active session removed.
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
  */
 export function buildPppoeSyncLines(opts: {
   routerId: string;
@@ -149,7 +162,10 @@ export function buildPppoeSyncLines(opts: {
     profile: string;
     remoteAddress: string | null;
   }[] = [];
+<<<<<<< HEAD
   const seenNames = new Set<string>();
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   const profiles = new Map<string, string>(); // profile name -> rate-limit
 
   for (const c of opts.customers) {
@@ -157,9 +173,12 @@ export function buildPppoeSyncLines(opts: {
     if (isExpired(c.expires_at, graceCutoff)) continue;
     if (!c.pppoe_username || !c.pppoe_password) continue;
     if (!SAFE.test(c.pppoe_username) || !SAFE.test(c.pppoe_password)) continue;
+<<<<<<< HEAD
     // Two customers with the same username would make the router flip one secret back and forth.
     if (seenNames.has(c.pppoe_username)) continue;
     seenNames.add(c.pppoe_username);
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
     let profile = DEFAULT_PPPOE_PROFILE;
     const pkg = c.package_id ? pkgById.get(c.package_id) : undefined;
@@ -196,6 +215,7 @@ export function buildPppoeSyncLines(opts: {
     secrets.push({ name: c.pppoe_username, password: c.pppoe_password, profile, remoteAddress });
   }
 
+<<<<<<< HEAD
   const lines: string[] = [];
 
   // Profiles first (secrets refer to them). A changed speed limit only reaches NEW sessions, so the
@@ -212,10 +232,32 @@ export function buildPppoeSyncLines(opts: {
       `      :foreach ngSec in=[/ppp secret find where profile="${name}" comment="netgrid"] do={ :do { :local ngUser [/ppp secret get $ngSec name]; /ppp active remove [find where name=$ngUser] } on-error={} }`,
       `    }`,
       `  }`,
+=======
+  const lines: string[] = [
+    "# PPPoE: remember current netgrid secrets and profile limits to detect changes",
+    ':global ngOld [:toarray ""]',
+    ":do {",
+    '  :foreach s in=[/ppp secret find comment="netgrid"] do={',
+    "    :local ngOldName [/ppp secret get $s name]",
+    "    :local ngOldProfile [/ppp secret get $s profile]",
+    '    :local ngOldRate ""; :do { :set ngOldRate [:tostr [/ppp profile get [find name=$ngOldProfile] rate-limit]] } on-error={}',
+    '    :set ngOld ($ngOld, ($ngOldName . "|" . $ngOldProfile . "|" . [/ppp secret get $s remote-address] . "|" . $ngOldRate))',
+    "  }",
+    "} on-error={}",
+  ];
+
+  for (const [name, limit] of profiles) {
+    lines.push(
+      `:do {`,
+      `  :if ([:len [/ppp profile find name="${name}"]] = 0) do={`,
+      `    /ppp profile add name="${name}" local-address=10.10.0.1 remote-address=netgrid-pppoe-pool dns-server=8.8.8.8,1.1.1.1 only-one=yes rate-limit="${limit}"`,
+      `  } else={ /ppp profile set [find name="${name}"] rate-limit="${limit}" }`,
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
       `} on-error={ :log warning "NetGrid: could not set PPPoE profile ${name}" }`,
     );
   }
 
+<<<<<<< HEAD
   lines.push("/ppp secret");
   for (const s of secrets) {
     const create =
@@ -235,6 +277,42 @@ export function buildPppoeSyncLines(opts: {
   lines.push(
     ...wanted.lines,
     `:foreach ngS in=[find where comment="netgrid"] do={ :local ngN [get $ngS name]; :local ngKey (",". $ngN . ","); :if (${wanted.missingFrom("ngKey")}) do={ :do { /ppp active remove [find where name=$ngN] } on-error={}; remove $ngS } }`,
+=======
+  lines.push("/ppp secret", ':do { remove [find comment="netgrid"] } on-error={}');
+  for (const s of secrets) {
+    lines.push(
+      `:do { add name="${s.name}" password="${s.password}" service=pppoe profile=${s.profile} comment="netgrid" } on-error={}`,
+    );
+  }
+
+  for (const s of secrets) {
+    if (!s.remoteAddress) continue;
+    lines.push(
+      `:do { /ppp secret set [find name="${s.name}" comment="netgrid"] remote-address=${s.remoteAddress} } on-error={}`,
+    );
+  }
+
+  lines.push(
+    "# PPPoE: disconnect clients that were removed, expired or changed profile/address",
+    ":do {",
+    "  :foreach e in=$ngOld do={",
+    '    :local sep [:find $e "|"]',
+    "    :local nm [:pick $e 0 $sep]",
+    '    :local cur [/ppp secret find name=$nm comment="netgrid"]',
+    "    :if ([:len $cur] = 0) do={ /ppp active remove [find name=$nm] } else={",
+    '      :local sep2 [:find $e "|" ($sep + 1)]',
+    "      :local pf [:pick $e ($sep + 1) $sep2]",
+    '      :local sep3 [:find $e "|" ($sep2 + 1)]',
+    "      :local oldRemote [:pick $e ($sep2 + 1) $sep3]",
+    "      :local oldRate [:pick $e ($sep3 + 1) [:len $e]]",
+    "      :local curProfile [/ppp secret get $cur profile]",
+    '      :local curRate ""; :do { :set curRate [:tostr [/ppp profile get [find name=$curProfile] rate-limit]] } on-error={}',
+    "      :if (($curProfile != $pf) || ([/ppp secret get $cur remote-address] != $oldRemote) || ($curRate != $oldRate)) do={ /ppp active remove [find name=$nm] }",
+    "    }",
+    "  }",
+    "} on-error={}",
+    ":set ngOld",
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   );
 
   return lines;

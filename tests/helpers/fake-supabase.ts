@@ -54,7 +54,10 @@ class Query implements PromiseLike<Result> {
   private returning = false;
   private mode: "many" | "maybe" | "one" = "many";
   private max = Infinity;
+<<<<<<< HEAD
   private offset = 0;
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   private orders: { col: string; asc: boolean }[] = [];
 
   constructor(
@@ -150,12 +153,15 @@ class Query implements PromiseLike<Result> {
     this.max = n;
     return this;
   }
+<<<<<<< HEAD
   /** PostgREST-style inclusive range, as used by the paged reads in the router sync. */
   range(from: number, to: number) {
     this.offset = from;
     this.max = to - from + 1;
     return this;
   }
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   maybeSingle() {
     this.mode = "maybe";
     return this;
@@ -205,7 +211,11 @@ class Query implements PromiseLike<Result> {
                   : 0) * (o.asc ? 1 : -1),
           );
         }
+<<<<<<< HEAD
         return this.shape(rows.slice(this.offset, this.offset + this.max));
+=======
+        return this.shape(rows.slice(0, this.max));
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
       }
       case "insert":
       case "upsert": {

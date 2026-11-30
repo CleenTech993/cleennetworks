@@ -145,15 +145,26 @@ describe("buildPppoeAgentLines", () => {
   const script = buildPppoeAgentLines(URL).join("\n");
 
   it("installs a script and a 1 minute scheduler named netgrid-pppoe", () => {
+<<<<<<< HEAD
     expect(script).toMatch(/add name=netgrid-pppoe comment="ng:[0-9a-f]{16}" source=\{/);
+=======
+    expect(script).toContain("add name=netgrid-pppoe source={");
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(script).toContain(
       '/system scheduler add name=netgrid-pppoe interval=1m on-event="/system script run netgrid-pppoe"',
     );
   });
 
+<<<<<<< HEAD
   it("rewrites the script and scheduler only when they changed, so nothing is written on a normal sync", () => {
     expect(script).toContain(':if ([:len [find where name=netgrid-pppoe comment="ng:');
     expect(script).toContain(":if (!$ngSame) do={ /system scheduler set $ngS");
+=======
+  it("creates the scheduler only when missing, so its timer is not reset on every sync", () => {
+    expect(script).toMatch(
+      /:if \(\[:len \[\/system scheduler find where name=netgrid-pppoe\]\] = 0\) do=\{ \/system scheduler add/,
+    );
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 
   it("reports only PPPoE sessions, with MAC (caller-id) and address", () => {
@@ -183,8 +194,16 @@ describe("buildPppoeAgentLines", () => {
   });
 
   it("has balanced braces, so the import cannot break the rest of the sync script", () => {
+<<<<<<< HEAD
     const open = (script.match(/\{/g) ?? []).length;
     const close = (script.match(/\}/g) ?? []).length;
+=======
+    const body = script.includes(":do { add name=netgrid-pppoe")
+      ? script.slice(script.indexOf(":do { add name=netgrid-pppoe"))
+      : script.slice(script.indexOf("source={"));
+    const open = (body.match(/\{/g) ?? []).length;
+    const close = (body.match(/\}/g) ?? []).length;
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(open).toBe(close);
   });
 

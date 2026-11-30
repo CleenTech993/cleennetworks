@@ -47,7 +47,11 @@ describe("router doctor", () => {
     const install = buildDoctorInstallLines("portal.example.com").join("\n");
     expect(install).toContain(`name=netgrid-doctor comment="${DOCTOR_VERSION}"`);
     expect(install).toContain("source={");
+<<<<<<< HEAD
     expect(install).toMatch(/:if \(\[:len \[\/system script find where name=netgrid-doctor comment="v2"\]\] = 0\)/);
+=======
+    expect(install).toMatch(/:if \(\[:len \[\/system script find where name=netgrid-doctor comment="v1"\]\] = 0\)/);
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(balanced(install)).toBe(true);
     expect(strip(install)).not.toMatch(/\\\$/);
   });

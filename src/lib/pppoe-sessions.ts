@@ -5,7 +5,10 @@
 // client's MAC and whether they are connected right now. Routers pick the script up through the
 // normal sync (same mechanism as the hotspot device report), so no re-provisioning is needed.
 import { isUsableMac, normalizeMac } from "./tv";
+<<<<<<< HEAD
 import { buildSchedulerLines, buildScriptInstallLines } from "./routeros-script";
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 export const MAX_PPPOE_SESSIONS_PER_REPORT = 500;
 /** Router device and PPPoE reports run every minute; allow two intervals plus a buffer. */
@@ -140,7 +143,14 @@ export function buildPppoeAgentLines(pushUrl: string): string[] {
     .join("\n");
   const source = code.replaceAll("__URL__", pushUrl);
   return [
+<<<<<<< HEAD
     ...buildScriptInstallLines("netgrid-pppoe", source),
     ...buildSchedulerLines("netgrid-pppoe", "1m", "netgrid-pppoe"),
+=======
+    "/system script",
+    ":do { remove [find where name=netgrid-pppoe] } on-error={}",
+    `:do { add name=netgrid-pppoe source={${source}} } on-error={}`,
+    ':do { :if ([:len [/system scheduler find where name=netgrid-pppoe]] = 0) do={ /system scheduler add name=netgrid-pppoe interval=1m on-event="/system script run netgrid-pppoe" } else={ /system scheduler set [find where name=netgrid-pppoe] interval=1m } } on-error={}',
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   ];
 }

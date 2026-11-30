@@ -1,7 +1,10 @@
 // Smart-TV helpers. Pure functions (no env / DB access) so they are unit-testable.
 
 import { routerOsRateLimit } from "./routeros-rate-limit";
+<<<<<<< HEAD
 import { buildHotspotMacLoginLines, buildMacUserLines, buildNameSet } from "./routeros-script";
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 const MAC_RE = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/;
 
@@ -79,6 +82,7 @@ export function buildTvSyncLines(tvs: SyncTv[], now: number = Date.now()): strin
     const profile = profileFor(tv);
     profiles.set(profile.name, { rateLimit: profile.rateLimit });
   }
+<<<<<<< HEAD
   // The wanted MACs are sent in chunks: RouterOS 6 cuts one long string/array at 4096 bytes.
   const wanted = buildNameSet("ngTvWanted", [...byMac.keys()]);
   const timeoutsOff = "idle-timeout=none keepalive-timeout=none session-timeout=0s";
@@ -88,10 +92,18 @@ export function buildTvSyncLines(tvs: SyncTv[], now: number = Date.now()): strin
     "# Smart TVs: MAC login applies the purchased package speed without a captive portal",
     ":do {",
     ...wanted.lines.map((l) => `  ${l}`),
+=======
+  const macList = [...byMac.keys()].join(",");
+  const lines = [
+    "# Smart TVs: MAC login applies the purchased package speed without a captive portal",
+    ":do {",
+    `  :local ngTv [:toarray "${macList}"]`,
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     "  /ip hotspot user profile",
   ];
   for (const [name, profile] of profiles) {
     const rateLimit = profile.rateLimit ? ` rate-limit="${profile.rateLimit}"` : "";
+<<<<<<< HEAD
     const wantRate = profile.rateLimit ?? "";
     const values = `shared-users=1${rateLimit} ${timeoutsOff}`;
     // Rewritten only when it differs: this runs on the 10 second refresh.
@@ -105,12 +117,23 @@ export function buildTvSyncLines(tvs: SyncTv[], now: number = Date.now()): strin
       ...buildHotspotMacLoginLines("NetGrid: TV MAC authentication could not be enabled").map(
         (l) => `  ${l}`,
       ),
+=======
+    lines.push(
+      `  :do { :if ([:len [find where name=${name}]] = 0) do={ add name=${name} shared-users=1${rateLimit} idle-timeout=none keepalive-timeout=none session-timeout=0s } else={ set [find where name=${name}] shared-users=1${rateLimit} idle-timeout=none keepalive-timeout=none session-timeout=0s } } on-error={ :log warning "NetGrid: TV speed profile ${name} could not be applied" }`,
+    );
+  }
+  if (active.length) {
+    lines.push(
+      "  /ip hotspot profile",
+      '  :do { set [find where name=netgrid-hsprof] login-by=http-chap,http-pap,mac-cookie,mac mac-auth-mode=mac-as-username mac-auth-password="" } on-error={ :log warning "NetGrid: TV MAC authentication could not be enabled" }',
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   }
   lines.push(
     "  /ip hotspot ip-binding",
     `  :foreach b in=[find where comment="${TV_BINDING_COMMENT}"] do={ :local m [get $b mac-address]; :do { /ip hotspot active remove [find where mac-address=$m] } on-error={}; :do { /ip hotspot host remove [find where mac-address=$m] } on-error={}; remove $b }`,
     "  /ip hotspot user",
+<<<<<<< HEAD
     `  :foreach u in=[find where comment="${TV_BINDING_COMMENT}"] do={ :local m [get $u name]; :local ngKey (",". $m . ","); :if (${wanted.missingFrom("ngKey")}) do={ :do { /ip hotspot active remove [find where user=$m] } on-error={}; :do { /ip hotspot cookie remove [find where user=$m] } on-error={}; :do { /ip hotspot host remove [find where mac-address=$m] } on-error={}; remove $u } }`,
   );
   for (const [mac, tv] of byMac) {
@@ -123,6 +146,15 @@ export function buildTvSyncLines(tvs: SyncTv[], now: number = Date.now()): strin
           conflictLog: "NetGrid: TV MAC user conflicts with an existing hotspot user",
           failureLog: "NetGrid: TV MAC user could not be added or updated",
         }),
+=======
+    `  :foreach u in=[find where comment="${TV_BINDING_COMMENT}"] do={ :local m [get $u name]; :if ([:typeof [:find $ngTv $m]] = "nil") do={ :do { /ip hotspot active remove [find where user=$m] } on-error={}; :do { /ip hotspot cookie remove [find where user=$m] } on-error={}; :do { /ip hotspot host remove [find where mac-address=$m] } on-error={}; remove $u } }`,
+  );
+  for (const [mac, tv] of byMac) {
+    const profile = profileFor(tv);
+    const user = `[find where name="${mac}" comment="${TV_BINDING_COMMENT}"]`;
+    lines.push(
+      `  :if ([:len ${user}] > 0) do={ :if ([get ${user} profile] != ${profile.name}) do={ :do { /ip hotspot active remove [find where user="${mac}"] } on-error={} }; :do { set ${user} password="" server=netgrid-hs profile=${profile.name} mac-address=${mac} } on-error={ :log warning "NetGrid: TV MAC user could not be updated" } } else={ :if ([:len [find where name="${mac}"]] = 0) do={ :do { add name="${mac}" password="" server=netgrid-hs profile=${profile.name} mac-address=${mac} comment="${TV_BINDING_COMMENT}" } on-error={ :log warning "NetGrid: TV MAC user could not be added" } } else={ :log warning "NetGrid: TV MAC user conflicts with an existing hotspot user" } }`,
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   }
   lines.push('} on-error={ :log warning "NetGrid: smart-TV sync failed" }');

@@ -91,17 +91,27 @@ describe("buildPppoeSyncLines", () => {
     expect(out).toContain(
       'add name="john.home" password="secret12" service=pppoe profile=ng-3f9a1c2b comment="netgrid"',
     );
+<<<<<<< HEAD
     expect(out).not.toContain("remote-address=1");
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
   it("assigns a valid static IPv4 and safely ignores malformed addresses", () => {
     const assigned = build([client({ static_ip: "192.0.2.45" })]);
     expect(assigned).toContain(
+<<<<<<< HEAD
       'add name="john.home" password="secret12" service=pppoe profile=ng-3f9a1c2b comment="netgrid" remote-address=192.0.2.45',
+=======
+      '/ppp secret set [find name="john.home" comment="netgrid"] remote-address=192.0.2.45',
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
 
     const malformed = build([client({ static_ip: '192.0.2.45"; /system reset' })]);
     expect(malformed).toContain('profile=ng-3f9a1c2b comment="netgrid"');
+<<<<<<< HEAD
     expect(malformed).not.toContain("remote-address=192");
+=======
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(malformed).not.toContain("system reset");
   });
   it("switches an over-limit customer to the package FUP speed profile", () => {
@@ -158,6 +168,7 @@ describe("buildPppoeSyncLines", () => {
     expect(lines).not.toContain('name="expired"');
     expect(lines).not.toContain('name="past-grace"');
   });
+<<<<<<< HEAD
   it("never rebuilds secrets: no blanket remove of every NetGrid secret", () => {
     const out = build([client()]);
     expect(out).not.toContain('remove [find comment="netgrid"]');
@@ -229,5 +240,26 @@ describe("buildPppoeSyncLines", () => {
     expect(out).toContain('("" . [/ppp profile get $ngPf rate-limit]) != "2000k/5000k"');
     expect(out).toContain('/ppp profile set $ngPf rate-limit="2000k/5000k"');
     expect(out).toContain('[/ppp secret find where profile="ng-3f9a1c2b" comment="netgrid"]');
+=======
+  it("snapshots old secrets first and disconnects removed / re-profiled clients last", () => {
+    const lines = buildPppoeSyncLines({ routerId: ROUTER, customers: [], packages: [], now: NOW });
+    const out = lines.join("\n");
+    expect(out.indexOf(":global ngOld")).toBeLessThan(
+      out.indexOf('remove [find comment="netgrid"]'),
+    );
+    expect(out.indexOf('remove [find comment="netgrid"]')).toBeLessThan(
+      out.indexOf("/ppp active remove"),
+    );
+  });
+
+  it("reconnects active sessions when a package speed changes on the same profile", () => {
+    const out = build([client()]);
+    expect(out).toContain(
+      ':local ngOldRate ""; :do { :set ngOldRate [:tostr [/ppp profile get [find name=$ngOldProfile] rate-limit]] } on-error={}',
+    );
+    expect(out).toContain(
+      "if (($curProfile != $pf) || ([/ppp secret get $cur remote-address] != $oldRemote) || ($curRate != $oldRate)) do={ /ppp active remove [find name=$nm] }",
+    );
+>>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 });
