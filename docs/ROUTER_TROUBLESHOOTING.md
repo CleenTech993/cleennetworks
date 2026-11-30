@@ -132,7 +132,6 @@ If the first works and the second does not, DNS is the problem (`/ip dns print`)
 
 A script that was stored with `\$` in its body (older platform versions) fails with a syntax error here.
 The next sync replaces it with a correct one.
-<<<<<<< HEAD
 
 ## 7. Power cuts and customers being signed out
 
@@ -153,5 +152,3 @@ Checklist if it still happens:
 3. `/system scheduler print` should list netgrid-sync, netgrid-boot, netgrid-heartbeat and netgrid-voucher-sync.
 4. `/log print where message~"NetGrid"` shows what failed.
 5. `/system backup save name=netgrid-good` and `/export file=netgrid-good` once the router is working, so there is a fallback.
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca

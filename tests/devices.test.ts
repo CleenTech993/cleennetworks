@@ -180,15 +180,10 @@ describe("buildHotspotUserLines", () => {
     expect(out).toContain(
       "add name=netgrid-d1 shared-users=1 idle-timeout=none keepalive-timeout=none session-timeout=0s",
     );
-<<<<<<< HEAD
     // the default profile is only rewritten when its timeouts are not already off
     expect(out).toContain(":local ngP [find where name=default]");
     expect(out).toContain(
       "set $ngP idle-timeout=none keepalive-timeout=none session-timeout=0s } } on-error={ :log warning \"NetGrid: default hotspot user profile timeout could not be disabled\" }",
-=======
-    expect(out).toContain(
-      ':do { set [find where name=default] idle-timeout=none keepalive-timeout=none session-timeout=0s } on-error={ :log warning "NetGrid: default hotspot user profile timeout could not be disabled" }',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   });
 
@@ -204,10 +199,7 @@ describe("buildHotspotUserLines", () => {
     ]);
 
     expect(out).toContain('add name=netgrid-d1-s2000-5000 shared-users=1 rate-limit="2000k/5000k"');
-<<<<<<< HEAD
     expect(out).toContain('("" . [get $ngP rate-limit]) != "2000k/5000k"');
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).toContain("profile=netgrid-d1-s2000-5000");
   });
 
@@ -255,18 +247,13 @@ describe("buildHotspotUserLines", () => {
   it("removes managed MAC logins and sessions when the bound voucher is no longer live", () => {
     const out = joined([]);
 
-<<<<<<< HEAD
     expect(out).toContain(':local ngMacWanted ","');
-=======
-    expect(out).toContain(':local ngCurrentMacUsers [:toarray "#"]');
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).toContain('find where comment="netgrid-mac-voucher"');
     expect(out).toContain("/ip hotspot active remove [find where user=$ngMac]");
   });
 
   it("disconnects sessions only when their managed voucher is no longer live", () => {
     const out = joined([{ code: "LIVE000001", bound_mac: null, limit: 1 }]);
-<<<<<<< HEAD
     expect(out).toContain(':local ngVouchers ",LIVE000001,"');
     expect(out).toContain("/ip hotspot active");
     expect(out).toContain('[:typeof [:find $ngVouchers $ngKey]] = "nil"');
@@ -275,38 +262,21 @@ describe("buildHotspotUserLines", () => {
     expect(out).toContain("/ip hotspot cookie remove [find where user=$ngCode]");
     // never the single :toarray list that RouterOS 6 cut at 4096 bytes
     expect(out).not.toContain(":toarray");
-=======
-    expect(out).toContain(':local ngCurrentVouchers [:toarray "LIVE000001"]');
-    expect(out).toContain("/ip hotspot active");
-    expect(out).toContain('[:typeof [:find $ngCurrentVouchers $ngCode]] = "nil"');
-    expect(out).toContain("remove $ngActive");
-    expect(out).toContain('find where comment="netgrid-voucher"');
-    expect(out).toContain("/ip hotspot cookie remove [find where user=$ngCode]");
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 
   it("keeps live voucher users in place during sync so active sessions are not restarted", () => {
     const out = joined([{ code: "LIVE000001", bound_mac: "AA:BB:CC:DD:EE:02", limit: 1 }]);
     expect(out).toContain(
-<<<<<<< HEAD
       ':local ngU [find where name="LIVE000001" comment="netgrid-voucher" server=netgrid-hs]; :if ([:len $ngU] = 0) do={ add name="LIVE000001"',
     );
     // an existing user is only rewritten when something really differs, never blindly on every run
     expect(out).toContain('(("" . [get $ngU password]) != "LIVE000001")');
     expect(out).toContain('(("" . [get $ngU mac-address]) != "AA:BB:CC:DD:EE:02")');
     expect(out).not.toMatch(/\bset \[find where name="LIVE000001"/);
-=======
-      ':if ([:len [find where name="LIVE000001" comment="netgrid-voucher" server=netgrid-hs]] = 0)',
-    );
-    expect(out).toContain(
-      'set [find where name="LIVE000001" comment="netgrid-voucher" server=netgrid-hs] password="LIVE000001" server=netgrid-hs profile=netgrid-d1 mac-address=AA:BB:CC:DD:EE:02 comment="netgrid-voucher"',
-    );
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(out).toContain(
       ':local ngGlobalUsers [find where name="LIVE000001" comment="netgrid-voucher" server=all]',
     );
     expect(out).not.toContain('add name="LIVE000001" password="LIVE000001" profile=default');
-<<<<<<< HEAD
     expect(out).toContain('{ :if ((([:typeof [:find $ngVouchers $ngKey]] = "nil"))) do={ remove $ngActive }');
   });
 
@@ -318,11 +288,6 @@ describe("buildHotspotUserLines", () => {
     }
     expect(out).not.toContain("set [find where name=default]");
     expect(out).not.toMatch(/^\s*set \[find/m);
-=======
-    expect(out).toContain(
-      ':if ([:typeof [:find $ngCurrentVouchers $ngCode]] = "nil") do={ remove $ngActive }',
-    );
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 
   it("disconnects a managed session before changing its speed profile", () => {
@@ -336,18 +301,12 @@ describe("buildHotspotUserLines", () => {
       },
     ]);
 
-<<<<<<< HEAD
     const line = out.split("\n").find((l) => l.includes('name="SPEED00001"') && l.includes("ngU"))!;
     expect(line).toContain('(("" . [get $ngU profile]) != "netgrid-d1-s500-2000")');
     const kick = line.indexOf('/ip hotspot active remove [find where user="SPEED00001"]');
     const change = line.indexOf("set $ngU profile=netgrid-d1-s500-2000");
     expect(kick).toBeGreaterThan(-1);
     expect(kick).toBeLessThan(change);
-=======
-    expect(out).toContain(
-      ':if ([:len [find where name="SPEED00001" comment="netgrid-voucher" server=netgrid-hs]] > 0) do={ :if ([get [find where name="SPEED00001" comment="netgrid-voucher" server=netgrid-hs] profile] != netgrid-d1-s500-2000) do={ :do { /ip hotspot active remove [find where user="SPEED00001"] }',
-    );
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 
   describe("buildHotspotSuspendLines", () => {
@@ -393,11 +352,7 @@ describe("buildHotspotUserLines", () => {
     const idx = (needle: string) => lines.findIndex((l) => l.includes(needle));
     expect(idx("add name=netgrid-d2")).toBeLessThan(idx('add name="ORDER00001"'));
     expect(idx('add name="ORDER00001"')).toBeLessThan(
-<<<<<<< HEAD
       idx('name="ORDER00001" comment="netgrid-voucher" server=all'),
-=======
-      idx('set [find where name="ORDER00001" comment="netgrid-voucher" server=netgrid-hs]'),
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   });
 
@@ -422,27 +377,15 @@ describe("buildHotspotVoucherRefreshLines", () => {
     const script = lines.join("\n");
     expect(script).toContain('find where name="FASTCODE01"');
     expect(script).toContain(
-<<<<<<< HEAD
       'set $ngU password="FASTCODE01" mac-address=AA:BB:CC:DD:EE:02',
-=======
-      'set [find where name="FASTCODE01" comment="netgrid-voucher" server=netgrid-hs] password="FASTCODE01" server=netgrid-hs profile=netgrid-d1 mac-address=AA:BB:CC:DD:EE:02',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
     expect(script).toContain(
       ':local ngGlobalUsers [find where name="FASTCODE01" comment="netgrid-voucher" server=all]',
     );
     expect(script).toContain("idle-timeout=none keepalive-timeout=none session-timeout=0s");
-<<<<<<< HEAD
     expect(script).toContain(":local ngP [find where name=default]");
     expect(script).toContain("/ip hotspot active");
     expect(script).toContain(':local ngVouchers ",FASTCODE01,"');
-=======
-    expect(script).toContain(
-      ':do { set [find where name=default] idle-timeout=none keepalive-timeout=none session-timeout=0s } on-error={ :log warning "NetGrid: default hotspot user profile timeout could not be disabled" }',
-    );
-    expect(script).toContain("/ip hotspot active");
-    expect(script).toContain('[:toarray "FASTCODE01"]');
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(script).toContain("mac-address=AA:BB:CC:DD:EE:02");
     expect(script).toContain("remove $ngActive");
     expect(script).toContain('find where comment="netgrid-voucher"');
@@ -469,13 +412,7 @@ describe("buildHotspotVoucherRefreshLines", () => {
     expect(script).toContain(
       'add name=netgrid-d2-s1500-8000 shared-users=2 rate-limit="1500k/8000k"',
     );
-<<<<<<< HEAD
     expect(script).toContain('set $ngU profile=netgrid-d2-s1500-8000');
-=======
-    expect(script).toContain(
-      'set [find where name="FASTCODE01" comment="netgrid-voucher" server=netgrid-hs] password="FASTCODE01" server=netgrid-hs profile=netgrid-d2-s1500-8000',
-    );
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     expect(script).toContain('/ip hotspot active remove [find where user="FASTCODE01"]');
   });
 });
@@ -488,7 +425,6 @@ describe("buildBlockLines", () => {
     expect(balanced(out)).toBe(true);
   });
   it("still clears old blocks when nothing is blocked", () => {
-<<<<<<< HEAD
     const out = buildBlockLines([]).join("\n");
     expect(out).toContain('remove [find where comment~"^netgrid-block"]');
     // with an empty list, any leftover block (tagged or not) makes the count differ from 0, so it is removed
@@ -503,9 +439,6 @@ describe("buildBlockLines", () => {
     expect(a).toMatch(/comment="netgrid-block ng:[0-9a-f]{16}"/);
     // the session of a blocked device is dropped only when the block is (re)applied
     expect(a.indexOf("/ip hotspot active remove")).toBeGreaterThan(a.indexOf("remove [find where comment~"));
-=======
-    expect(buildBlockLines([]).join("\n")).toContain('remove [find where comment="netgrid-block"]');
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 });
 
@@ -515,12 +448,9 @@ describe("buildCustomerEgressFilterLines", () => {
     const script = lines.join("\n");
     expect(lines[0]).toBe("/ip firewall filter");
     expect(script).toContain('comment~"^netgrid-egress-"');
-<<<<<<< HEAD
     expect(script).toMatch(/comment="netgrid-egress-tcp-hotspot ng:[0-9a-f]{16}"/);
     // applied only when the rule set differs from what is on the router
     expect(script).toContain('[:len [find where comment~"^netgrid-egress-"]] != 8');
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     for (const address of ["10.5.50.0/24", "10.10.0.0/24"]) {
       expect(script).toContain(`src-address=${address} out-interface=ether1`);
     }
@@ -549,7 +479,6 @@ describe("buildTetherLines", () => {
     expect(on).toContain("fasttrack-connection");
     expect(off).not.toContain("change-ttl");
   });
-<<<<<<< HEAD
   it("flipping the switch changes the fingerprint, so the router rebuilds its rules once", () => {
     const on = buildTetherLines(true).join("\n");
     const off = buildTetherLines(false).join("\n");
@@ -559,10 +488,6 @@ describe("buildTetherLines", () => {
     expect(on.match(/ng:[0-9a-f]{16}/)![0]).not.toBe(off.match(/ng:[0-9a-f]{16}/)![0]);
     // an unchanged setting produces identical text, so an unchanged router is left untouched
     expect(buildTetherLines(true).join("\n")).toBe(on);
-=======
-  it("rebuilds its rules from scratch so flipping the switch takes effect", () => {
-    expect(buildTetherLines(false)[1]).toContain('remove [find where comment~"^netgrid-ttl"]');
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 });
 
@@ -609,7 +534,6 @@ describe("buildDeviceAgentLines", () => {
     expect(script).toContain("$c ~"); // the sanitiser itself is still there
   });
 
-<<<<<<< HEAD
   it("touches the script and scheduler only when they differ (re-creating them every sync is a flash write)", () => {
     const lines = buildDeviceAgentLines(URL_OK);
     expect(lines.join("\n")).toMatch(/comment="ng:[0-9a-f]{16}"/);
@@ -619,14 +543,6 @@ describe("buildDeviceAgentLines", () => {
     expect(sched).toContain("interval=1m");
     // same input -> same text, so an unchanged router sees no change
     expect(buildDeviceAgentLines(URL_OK)).toEqual(lines);
-=======
-  it("creates the scheduler only when missing (re-creating it every sync would reset its timer)", () => {
-    const sched = buildDeviceAgentLines(URL_OK).find((l) => l.includes("scheduler add"))!;
-    expect(sched).toMatch(
-      /^:do \{ :if \(\[:len \[\/system scheduler find where name=netgrid-devices\]\] = 0\)/,
-    );
-    expect(sched).toContain("interval=1m");
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   });
 
   it("posts the report to the endpoint it parses", () => {

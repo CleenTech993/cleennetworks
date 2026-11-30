@@ -75,6 +75,7 @@ import { Route as TenantWorkOrdersRouteImport } from './routes/tenant.work-order
 import { Route as ApiCronCustomerExpiryRouteImport } from './routes/api/cron/customer-expiry'
 import { Route as ApiCronMoodBoostRouteImport } from './routes/api/cron/mood-boost'
 import { Route as ApiCronPlatformBillingRouteImport } from './routes/api/cron/platform-billing'
+import { Route as ApiCronVoucherInventoryRouteImport } from './routes/api/cron/voucher-inventory'
 import { Route as ApiPublicDomainRouteImport } from './routes/api/public/domain'
 import { Route as ApiPublicPortalImageRouteImport } from './routes/api/public/portal-image'
 import { Route as ApiTenantApiKeysRouteImport } from './routes/api/tenant/api-keys'
@@ -445,6 +446,11 @@ const ApiCronPlatformBillingRoute = ApiCronPlatformBillingRouteImport.update({
   path: '/api/cron/platform-billing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronVoucherInventoryRoute = ApiCronVoucherInventoryRouteImport.update({
+  id: '/api/cron/voucher-inventory',
+  path: '/api/cron/voucher-inventory',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicDomainRoute = ApiPublicDomainRouteImport.update({
   id: '/api/public/domain',
   path: '/api/public/domain',
@@ -732,6 +738,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/customer-expiry': typeof ApiCronCustomerExpiryRoute
   '/api/cron/mood-boost': typeof ApiCronMoodBoostRoute
   '/api/cron/platform-billing': typeof ApiCronPlatformBillingRoute
+  '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
@@ -835,6 +842,7 @@ export interface FileRoutesByTo {
   '/api/cron/customer-expiry': typeof ApiCronCustomerExpiryRoute
   '/api/cron/mood-boost': typeof ApiCronMoodBoostRoute
   '/api/cron/platform-billing': typeof ApiCronPlatformBillingRoute
+  '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
@@ -942,6 +950,7 @@ export interface FileRoutesById {
   '/api/cron/customer-expiry': typeof ApiCronCustomerExpiryRoute
   '/api/cron/mood-boost': typeof ApiCronMoodBoostRoute
   '/api/cron/platform-billing': typeof ApiCronPlatformBillingRoute
+  '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
@@ -1050,6 +1059,7 @@ export interface FileRouteTypes {
     | '/api/cron/customer-expiry'
     | '/api/cron/mood-boost'
     | '/api/cron/platform-billing'
+    | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
     | '/api/tenant/api-keys'
@@ -1153,6 +1163,7 @@ export interface FileRouteTypes {
     | '/api/cron/customer-expiry'
     | '/api/cron/mood-boost'
     | '/api/cron/platform-billing'
+    | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
     | '/api/tenant/api-keys'
@@ -1259,6 +1270,7 @@ export interface FileRouteTypes {
     | '/api/cron/customer-expiry'
     | '/api/cron/mood-boost'
     | '/api/cron/platform-billing'
+    | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
     | '/api/tenant/api-keys'
@@ -1320,6 +1332,7 @@ export interface RootRouteChildren {
   ApiCronCustomerExpiryRoute: typeof ApiCronCustomerExpiryRoute
   ApiCronMoodBoostRoute: typeof ApiCronMoodBoostRoute
   ApiCronPlatformBillingRoute: typeof ApiCronPlatformBillingRoute
+  ApiCronVoucherInventoryRoute: typeof ApiCronVoucherInventoryRoute
   ApiPublicDomainRoute: typeof ApiPublicDomainRoute
   ApiPublicPortalImageRoute: typeof ApiPublicPortalImageRoute
   ApiTenantApiKeysRoute: typeof ApiTenantApiKeysRoute
@@ -1815,6 +1828,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronPlatformBillingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/voucher-inventory': {
+      id: '/api/cron/voucher-inventory'
+      path: '/api/cron/voucher-inventory'
+      fullPath: '/api/cron/voucher-inventory'
+      preLoaderRoute: typeof ApiCronVoucherInventoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/domain': {
       id: '/api/public/domain'
       path: '/api/public/domain'
@@ -2262,6 +2282,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronCustomerExpiryRoute: ApiCronCustomerExpiryRoute,
   ApiCronMoodBoostRoute: ApiCronMoodBoostRoute,
   ApiCronPlatformBillingRoute: ApiCronPlatformBillingRoute,
+  ApiCronVoucherInventoryRoute: ApiCronVoucherInventoryRoute,
   ApiPublicDomainRoute: ApiPublicDomainRoute,
   ApiPublicPortalImageRoute: ApiPublicPortalImageRoute,
   ApiTenantApiKeysRoute: ApiTenantApiKeysRoute,

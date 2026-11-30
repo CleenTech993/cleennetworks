@@ -4,10 +4,7 @@
 import { isUsableMac, normalizeMac } from "./tv";
 import { isRouterLive } from "./router-health";
 import type { DeviceVendor } from "./device-management";
-<<<<<<< HEAD
 import { buildSchedulerLines, buildScriptInstallLines } from "./routeros-script";
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 export type ChainNodeRole = "router" | "access_point";
 export type ChainVendor = DeviceVendor | "ubiquiti" | "generic";
@@ -399,14 +396,7 @@ export function buildChainAgentLines(
     .join("\n");
   const source = code.replaceAll("__URL__", pushUrl);
   return [
-<<<<<<< HEAD
     ...buildScriptInstallLines("netgrid-chain", source),
     ...buildSchedulerLines("netgrid-chain", "1m", "netgrid-chain"),
-=======
-    "/system script",
-    ":do { remove [find where name=netgrid-chain] } on-error={}",
-    `:do { add name=netgrid-chain source={${source}} } on-error={}`,
-    ':do { :if ([:len [/system scheduler find where name=netgrid-chain]] = 0) do={ /system scheduler add name=netgrid-chain interval=1m on-event="/system script run netgrid-chain" } else={ /system scheduler set [find where name=netgrid-chain] interval=1m } } on-error={}',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   ];
 }

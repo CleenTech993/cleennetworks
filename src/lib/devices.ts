@@ -16,7 +16,6 @@
 import { isUsableMac, normalizeMac } from "./tv";
 import { parseRouterOsDuration } from "./router-health";
 import { routerOsRateLimit } from "./routeros-rate-limit";
-<<<<<<< HEAD
 import {
   buildHotspotMacLoginLines,
   buildMacUserLines,
@@ -25,8 +24,6 @@ import {
   buildSchedulerLines,
   buildScriptInstallLines,
 } from "./routeros-script";
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
 export { normalizeMac, isUsableMac };
 
@@ -228,7 +225,6 @@ function hotspotProfiles(vouchers: SyncVoucher[], includeDefault: boolean): Hots
   return [...profiles.values()];
 }
 
-<<<<<<< HEAD
 // True when a time property is anything other than "none" (an unset one reads back as nil, i.e. "").
 const notNone = (prop: string) =>
   `((("" . [get $ngP ${prop}]) != "none") && (("" . [get $ngP ${prop}]) != ""))`;
@@ -249,17 +245,6 @@ function buildHotspotProfileLines(profiles: HotspotProfile[]): string[] {
     const values = `shared-users=${profile.limit}${rateLimit} idle-timeout=none keepalive-timeout=none session-timeout=0s`;
     lines.push(
       `:do { :local ngP [find where name=${profile.name}]; :if ([:len $ngP] = 0) do={ add name=${profile.name} ${values} } else={ :if (((("" . [get $ngP shared-users]) != "${profile.limit}") || (("" . [get $ngP rate-limit]) != "${wantRate}")) || ${notNone("idle-timeout")} || ${notNone("keepalive-timeout")}) do={ set $ngP ${values} } } } on-error={ :log warning "NetGrid: hotspot profile ${profile.name} could not be applied" }`,
-=======
-function buildHotspotProfileLines(profiles: HotspotProfile[]): string[] {
-  const lines = [
-    "/ip hotspot user profile",
-    ':do { set [find where name=default] idle-timeout=none keepalive-timeout=none session-timeout=0s } on-error={ :log warning "NetGrid: default hotspot user profile timeout could not be disabled" }',
-  ];
-  for (const profile of profiles) {
-    const rateLimit = profile.rateLimit ? ` rate-limit="${profile.rateLimit}"` : "";
-    lines.push(
-      `:do { :if ([:len [find name=${profile.name}]] = 0) do={ add name=${profile.name} shared-users=${profile.limit}${rateLimit} idle-timeout=none keepalive-timeout=none session-timeout=0s } else={ set [find name=${profile.name}] shared-users=${profile.limit}${rateLimit} idle-timeout=none keepalive-timeout=none session-timeout=0s } } on-error={ :log warning "NetGrid: hotspot profile ${profile.name} could not be applied" }`,
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   }
   return lines;
@@ -267,7 +252,6 @@ function buildHotspotProfileLines(profiles: HotspotProfile[]): string[] {
 
 function buildHotspotMacAuthLines(profiles: Map<string, HotspotProfile>): string[] {
   const macs = [...profiles.keys()];
-<<<<<<< HEAD
   const wanted = buildNameSet("ngMacWanted", macs);
   const lines = [
     "/ip hotspot user",
@@ -287,29 +271,11 @@ function buildHotspotMacAuthLines(profiles: Map<string, HotspotProfile>): string
         conflictLog: "NetGrid: MAC reconnect user conflicts with an existing hotspot user",
         failureLog: "NetGrid: MAC reconnect user could not be added or updated",
       }),
-=======
-  const macList = macs.length ? macs.join(",") : "#";
-  const lines = [
-    "/ip hotspot user",
-    `:local ngCurrentMacUsers [:toarray "${macList}"]`,
-    ':foreach ngUser in=[find where comment="netgrid-mac-voucher"] do={ :local ngMac [get $ngUser name]; :if ([:typeof [:find $ngCurrentMacUsers $ngMac]] = "nil") do={ :do { /ip hotspot active remove [find where user=$ngMac] } on-error={}; :do { /ip hotspot cookie remove [find where user=$ngMac] } on-error={}; remove $ngUser } }',
-  ];
-  if (!macs.length) return lines;
-
-  lines.unshift(
-    ':do { /ip hotspot profile set [find name=netgrid-hsprof] login-by=http-chap,http-pap,mac-cookie,mac mac-auth-mode=mac-as-username mac-auth-password="" } on-error={ :log warning "NetGrid: MAC reconnect authentication could not be enabled" }',
-  );
-  for (const [mac, profile] of profiles) {
-    const user = `[find where name="${mac}" comment="netgrid-mac-voucher"]`;
-    lines.push(
-      `:if ([:len ${user}] > 0) do={ :if ([get ${user} profile] != ${profile.name}) do={ :do { /ip hotspot active remove [find where user="${mac}"] } on-error={} }; :do { set ${user} password="" server=netgrid-hs profile=${profile.name} mac-address=${mac} } on-error={ :log warning "NetGrid: MAC reconnect user could not be updated" } } else={ :if ([:len [find where name="${mac}"]] = 0) do={ :do { add name="${mac}" password="" server=netgrid-hs profile=${profile.name} mac-address=${mac} comment="netgrid-mac-voucher" } on-error={ :log warning "NetGrid: MAC reconnect user could not be added" } } else={ :log warning "NetGrid: MAC reconnect user conflicts with an existing hotspot user" } }`,
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     );
   }
   return lines;
 }
 
-<<<<<<< HEAD
 /**
  * Removes (and signs out) hotspot users that are no longer valid.
  *
@@ -348,31 +314,6 @@ function buildHotspotVoucherUserLines(voucher: SyncVoucher): string[] {
   return [
     `:do { :local ngU [find where name="${code}" comment="netgrid-voucher" server=netgrid-hs]; :if ([:len $ngU] = 0) do={ add name="${code}" password="${code}" server=netgrid-hs profile=${profile}${mac} comment="netgrid-voucher" } else={ :if (("" . [get $ngU profile]) != "${profile}") do={ :do { /ip hotspot active remove [find where user="${code}"] } on-error={}; set $ngU profile=${profile} }; :if ((("" . [get $ngU password]) != "${code}")${macChanged}) do={ set $ngU password="${code}"${mac} } } } on-error={ :log warning "NetGrid: voucher user ${code} could not be added or updated" }`,
     `:do { :local ngGlobalUsers [find where name="${code}" comment="netgrid-voucher" server=all]; :if ([:len $ngGlobalUsers] > 0) do={ remove $ngGlobalUsers } } on-error={ :log warning "NetGrid: duplicate global voucher user ${code} could not be removed" }`,
-=======
-function buildExpiredVoucherCleanupLines(vouchers: SyncVoucher[]): string[] {
-  const validCodes = vouchers.filter((v) => SAFE_CODE.test(v.code)).map((v) => v.code);
-  const codeList = validCodes.length ? validCodes.join(",") : "#";
-  return [
-    `:local ngCurrentVouchers [:toarray "${codeList}"]`,
-    "/ip hotspot active",
-    ':foreach ngActive in=[find] do={ :local ngCode [get $ngActive user]; :if ([:len [/ip hotspot user find where name=$ngCode comment="netgrid-voucher"]] > 0) do={ :if ([:typeof [:find $ngCurrentVouchers $ngCode]] = "nil") do={ remove $ngActive } } }',
-    "/ip hotspot user",
-    ':foreach ngUser in=[find where comment="netgrid-voucher"] do={ :local ngCode [get $ngUser name]; :if ([:typeof [:find $ngCurrentVouchers $ngCode]] = "nil") do={ :do { /ip hotspot active remove [find where user=$ngCode] } on-error={}; :do { /ip hotspot cookie remove [find where user=$ngCode] } on-error={}; remove $ngUser } }',
-  ];
-}
-
-function buildHotspotVoucherUserLines(voucher: SyncVoucher): string[] {
-  const profile = hotspotProfileForVoucher(voucher).name;
-  const mac =
-    voucher.limit === 1 && voucher.bound_mac && isUsableMac(voucher.bound_mac)
-      ? ` mac-address=${voucher.bound_mac}`
-      : "";
-  const user = `[find where name="${voucher.code}" comment="netgrid-voucher" server=netgrid-hs]`;
-  return [
-    `:if ([:len ${user}] = 0) do={ :do { add name="${voucher.code}" password="${voucher.code}" server=netgrid-hs profile=${profile}${mac} comment="netgrid-voucher" } on-error={ :log warning "NetGrid: voucher user ${voucher.code} could not be added to netgrid-hs" } }`,
-    `:if ([:len ${user}] > 0) do={ :if ([get ${user} profile] != ${profile}) do={ :do { /ip hotspot active remove [find where user="${voucher.code}"] } on-error={} }; :do { set ${user} password="${voucher.code}" server=netgrid-hs profile=${profile}${mac} comment="netgrid-voucher" } on-error={ :log warning "NetGrid: voucher user ${voucher.code} could not be updated" } } else={ :log warning "NetGrid: voucher user ${voucher.code} is missing from netgrid-hs" }`,
-    `:do { :local ngGlobalUsers [find where name="${voucher.code}" comment="netgrid-voucher" server=all]; :if ([:len $ngGlobalUsers] > 0) do={ remove $ngGlobalUsers } } on-error={ :log warning "NetGrid: duplicate global voucher user ${voucher.code} could not be removed" }`,
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   ];
 }
 
@@ -433,7 +374,6 @@ export function buildCustomerEgressFilterLines(): string[] {
     { name: "hotspot", address: "10.5.50.0/24" },
     { name: "pppoe", address: "10.10.0.0/24" },
   ];
-<<<<<<< HEAD
   const adds = subnets.flatMap(({ name, address }) => [
     `add chain=forward src-address=${address} out-interface=ether1 protocol=tcp dst-port=22,1194,1723 action=drop place-before=0 comment="netgrid-egress-tcp-${name} __TAG__"`,
     `add chain=forward src-address=${address} out-interface=ether1 protocol=udp dst-port=500,1194,1701,4500,51820 action=drop place-before=0 comment="netgrid-egress-udp-${name} __TAG__"`,
@@ -447,25 +387,11 @@ export function buildCustomerEgressFilterLines(): string[] {
     adds,
     failure: "NetGrid: customer tunnel restriction failed",
   });
-=======
-  const rules = subnets.flatMap(({ name, address }) => [
-    `:do { add chain=forward src-address=${address} out-interface=ether1 protocol=tcp dst-port=22,1194,1723 action=drop place-before=0 comment="netgrid-egress-tcp-${name}" } on-error={ :log warning "NetGrid: customer TCP tunnel restriction failed (${name})" }`,
-    `:do { add chain=forward src-address=${address} out-interface=ether1 protocol=udp dst-port=500,1194,1701,4500,51820 action=drop place-before=0 comment="netgrid-egress-udp-${name}" } on-error={ :log warning "NetGrid: customer UDP tunnel restriction failed (${name})" }`,
-    `:do { add chain=forward src-address=${address} out-interface=ether1 protocol=gre action=drop place-before=0 comment="netgrid-egress-gre-${name}" } on-error={ :log warning "NetGrid: customer GRE restriction failed (${name})" }`,
-    `:do { add chain=forward src-address=${address} out-interface=ether1 protocol=ipsec-esp action=drop place-before=0 comment="netgrid-egress-esp-${name}" } on-error={ :log warning "NetGrid: customer IPsec restriction failed (${name})" }`,
-  ]);
-  return [
-    "/ip firewall filter",
-    ':do { remove [find where comment~"^netgrid-egress-"] } on-error={}',
-    ...rules,
-  ];
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 }
 
 /** Devices the tenant blocked: no hotspot access, and any running session is dropped at once. */
 export function buildBlockLines(macs: string[]): string[] {
   const list = [...new Set(macs.filter(isUsableMac))];
-<<<<<<< HEAD
   return buildManagedBlockLines({
     menu: "/ip hotspot ip-binding",
     prefix: BLOCK_COMMENT,
@@ -476,21 +402,10 @@ export function buildBlockLines(macs: string[]): string[] {
     after: list.map((m) => `:do { /ip hotspot active remove [find where mac-address=${m}] } on-error={}`),
     failure: "NetGrid: blocked device list could not be applied",
   });
-=======
-  return [
-    "/ip hotspot ip-binding",
-    `:do { remove [find where comment="${BLOCK_COMMENT}"] } on-error={}`,
-    ...list.flatMap((m) => [
-      `:do { add mac-address=${m} type=blocked server=netgrid-hs comment="${BLOCK_COMMENT}" } on-error={}`,
-      `:do { /ip hotspot active remove [find where mac-address=${m}] } on-error={}`,
-    ]),
-  ];
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 }
 
 /**
  * Anti-tethering. Detection (address list of suspects) is always on; the TTL=1 rule that actually
-<<<<<<< HEAD
  * stops sharing is added only when the router's block_tethering switch is on. The rules are rewritten
  * only when that setting (or the rules themselves) changes, so flipping the switch still takes effect
  * within one sync.
@@ -514,25 +429,6 @@ export function buildTetherLines(blockTethering: boolean): string[] {
   if (blockTethering) {
     lines.push(
       ':if ([:len [/ip firewall mangle find where comment~"^netgrid-ttl-enforce"]] = 0) do={ :log warning "NetGrid: sharing-protection rule is NOT installed" }',
-=======
- * stops sharing is added only when the router's block_tethering switch is on. Rules are rebuilt
- * each sync, so flipping the switch takes effect within 2 minutes.
- */
-export function buildTetherLines(blockTethering: boolean): string[] {
-  const lines = [
-    "/ip firewall mangle",
-    ':do { remove [find where comment~"^netgrid-ttl"] } on-error={}',
-  ];
-  for (const ttl of [63, 127]) {
-    lines.push(
-      `:do { add chain=prerouting in-interface=netgrid-lan ttl=equal:${ttl} action=add-src-to-address-list address-list=${TETHER_LIST} address-list-timeout=30m comment="netgrid-ttl-detect-${ttl}" } on-error={}`,
-    );
-  }
-  if (blockTethering) {
-    lines.push(
-      ':do { add chain=postrouting out-interface=netgrid-lan action=change-ttl new-ttl=set:1 comment="netgrid-ttl-enforce" } on-error={}',
-      ':if ([:len [/ip firewall mangle find where comment="netgrid-ttl-enforce"]] = 0) do={ :log warning "NetGrid: sharing-protection rule is NOT installed" }',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
       // FastTrack skips the mangle table, so fast-tracked connections would not be covered.
       ':if ([:len [/ip firewall filter find where action=fasttrack-connection and disabled=no]] > 0) do={ :log warning "NetGrid: FastTrack is on, sharing protection cannot act on fast-tracked traffic" }',
     );
@@ -597,12 +493,7 @@ const PUSH_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/api\/public\/router\/devices
 /**
  * Installs the report script and its 1-minute scheduler on the router. Because the sync script is
  * fetched every 5 minutes, routers that were provisioned before this feature existed pick it up
-<<<<<<< HEAD
  * automatically. Nothing is written when the router already has the current script and schedule.
-=======
- * automatically. The scheduler is only created when missing: re-creating it on every sync would
- * keep resetting its timer.
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
  */
 export function buildDeviceAgentLines(pushUrl: string): string[] {
   if (!PUSH_URL.test(pushUrl)) return [];
@@ -613,18 +504,10 @@ export function buildDeviceAgentLines(pushUrl: string): string[] {
     .filter((l) => !l.trim().startsWith("#"))
     .join("\n");
   const source = code.replace("__URL__", pushUrl);
-<<<<<<< HEAD
   // The script is rewritten on the router only when its text changed, and the scheduler only when its
   // interval or action differs (re-creating either every sync is a configuration write each time).
   return [
     ...buildScriptInstallLines("netgrid-devices", source),
     ...buildSchedulerLines("netgrid-devices", "1m", "netgrid-devices"),
-=======
-  return [
-    "/system script",
-    ":do { remove [find where name=netgrid-devices] } on-error={}",
-    `:do { add name=netgrid-devices source={${source}} } on-error={}`,
-    ':do { :if ([:len [/system scheduler find where name=netgrid-devices]] = 0) do={ /system scheduler add name=netgrid-devices interval=1m on-event="/system script run netgrid-devices" } else={ /system scheduler set [find where name=netgrid-devices] interval=1m } } on-error={}',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   ];
 }

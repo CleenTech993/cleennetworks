@@ -8,7 +8,6 @@ import { buildDeviceMonitorLines } from "@/lib/inventory-monitor";
 import { buildDoctorInstallLines } from "@/lib/router-doctor";
 import { buildPppoeSyncLines } from "@/lib/pppoe";
 import { buildTvSyncLines } from "@/lib/tv";
-<<<<<<< HEAD
 import { fetchAllPages } from "@/lib/paged-query";
 import { buildHeartbeatLines, buildVoucherSyncLines } from "@/lib/router-agents";
 import {
@@ -17,8 +16,6 @@ import {
   buildSchedulerLines,
   shortHash,
 } from "@/lib/routeros-script";
-=======
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 import { buildPppoeAgentLines } from "@/lib/pppoe-sessions";
 import { buildChainAgentLines } from "@/lib/router-chain";
 import {
@@ -56,7 +53,6 @@ function skipped(section: string, error: { message: string } | null | undefined)
   ];
 }
 
-<<<<<<< HEAD
 const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
 
 /**
@@ -76,12 +72,6 @@ async function voucherRefreshResponse(
   router: { id: string; tenant_id: string },
   knownHash: string | null,
 ): Promise<Response> {
-=======
-async function voucherRefreshResponse(router: {
-  id: string;
-  tenant_id: string;
-}): Promise<Response> {
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   const now = new Date().toISOString();
   const { data: tenant, error: tenantError } = await supabaseAdmin
     .from("tenants")
@@ -91,15 +81,7 @@ async function voucherRefreshResponse(router: {
   if (tenantError || !tenant) return new Response("# voucher sync unavailable\n", { status: 503 });
 
   const restricted = tenant.status === "suspended" || Boolean(tenant.billing_suspended_at);
-<<<<<<< HEAD
   if (restricted) return hashedResponse(buildHotspotSuspendLines(), knownHash);
-=======
-  if (restricted) {
-    return new Response(buildHotspotSuspendLines().join("\n"), {
-      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-    });
-  }
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
   let maintenance: MaintenanceNotice[];
   try {
@@ -108,20 +90,11 @@ async function voucherRefreshResponse(router: {
     console.error("voucher sync: maintenance status could not be read", error);
     return new Response("# voucher sync unavailable\n", { status: 503 });
   }
-<<<<<<< HEAD
   if (blocksAllConnections(maintenance)) return hashedResponse(buildHotspotSuspendLines(), knownHash);
-=======
-  if (blocksAllConnections(maintenance)) {
-    return new Response(buildHotspotSuspendLines().join("\n"), {
-      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-    });
-  }
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
   const allowedStatuses: string[] = maintenance.some((notice) => notice.mode === "block_new")
     ? ["used", "active"]
     : ["unused", "used", "active"];
-<<<<<<< HEAD
   // Every list is read page by page: one request returns at most 1000 rows, and a silently shortened
   // list makes the router sign out every customer that fell outside it.
   const queryVouchers = (includeMac: boolean) =>
@@ -135,15 +108,6 @@ async function voucherRefreshResponse(router: {
         .order("id")
         .range(from, to),
     );
-=======
-  const queryVouchers = (includeMac: boolean) =>
-    supabaseAdmin
-      .from("vouchers")
-      .select(includeMac ? "code,expires_at,bound_mac,package_id" : "code,expires_at,package_id")
-      .eq("tenant_id", router.tenant_id)
-      .in("status", allowedStatuses)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
 
   let voucherQuery = await queryVouchers(true);
   if (voucherQuery.error && /bound_mac/.test(voucherQuery.error.message ?? ""))
@@ -162,7 +126,6 @@ async function voucherRefreshResponse(router: {
     package_id: string | null;
   };
   const voucherRows = voucherQuery.data as unknown as RefreshVoucherRow[];
-<<<<<<< HEAD
   const { data: receiptPayments, error: receiptPaymentsError } = await fetchAllPages((from, to) =>
     supabaseAdmin
       .from("payments")
@@ -174,21 +137,11 @@ async function voucherRefreshResponse(router: {
       .order("id")
       .range(from, to),
   );
-=======
-  const { data: receiptPayments, error: receiptPaymentsError } = await supabaseAdmin
-    .from("payments")
-    .select("mpesa_receipt,bound_mac,package_id")
-    .eq("tenant_id", router.tenant_id)
-    .eq("status", "success")
-    .not("mpesa_receipt", "is", null)
-    .gt("expires_at", now);
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   if (receiptPaymentsError || !receiptPayments) {
     console.error("sync: fast payment receipt query failed", receiptPaymentsError);
     return new Response("# voucher sync unavailable\n", { status: 503 });
   }
 
-<<<<<<< HEAD
   const { data: tvs, error: tvError } = await fetchAllPages((from, to) =>
     supabaseAdmin
       .from("tv_devices")
@@ -199,14 +152,6 @@ async function voucherRefreshResponse(router: {
       .order("id")
       .range(from, to),
   );
-=======
-  const { data: tvs, error: tvError } = await supabaseAdmin
-    .from("tv_devices")
-    .select("id,package_id,mac_address,status,expires_at")
-    .eq("tenant_id", router.tenant_id)
-    .eq("status", "active")
-    .gt("expires_at", now);
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   if (tvError || !tvs) {
     console.error("voucher sync: TV access could not be read", tvError);
     return new Response("# voucher sync unavailable\n", { status: 503 });
@@ -267,17 +212,9 @@ async function voucherRefreshResponse(router: {
     };
   });
 
-<<<<<<< HEAD
   return hashedResponse(
     [...buildHotspotVoucherRefreshLines(vouchers), ...buildTvSyncLines(syncTvs)],
     knownHash,
-=======
-  return new Response(
-    [...buildHotspotVoucherRefreshLines(vouchers), ...buildTvSyncLines(syncTvs)].join("\n"),
-    {
-      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-    },
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
   );
 }
 
@@ -302,12 +239,8 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
         // New vouchers are polled independently so the full configuration can stay on its slower cadence.
         if (new URL(request.url).searchParams.get("vouchers") === "1") {
           if (!rateLimit(`voucher-sync:${router.id}`, 20, 60_000)) return tooManyRequests();
-<<<<<<< HEAD
           const known = new URL(request.url).searchParams.get("h");
           return voucherRefreshResponse(router, known && /^[0-9a-f]{16}$/.test(known) ? known : null);
-=======
-          return voucherRefreshResponse(router);
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
         }
 
         const now = new Date().toISOString();
@@ -341,7 +274,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             .single(),
           // Only this router's clients, plus clients the tenant explicitly assigned to "All routers"
           // (router_id null). Other routers' credentials are never even read for this request.
-<<<<<<< HEAD
           // The four lists below decide who stays connected, so each is read page by page (a single
           // request returns at most 1000 rows without saying so) and an untrustworthy list is an error.
           fetchAllPages((from, to) =>
@@ -383,35 +315,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
               .order("id")
               .range(from, to),
           ),
-=======
-          supabaseAdmin
-            .from("customers")
-            .select(
-              "pppoe_username,pppoe_password,status,expires_at,router_id,package_id,static_ip,data_used_bytes,created_at",
-            )
-            .eq("tenant_id", router.tenant_id)
-            .eq("customer_type", "pppoe")
-            .eq("status", "active")
-            .or(`router_id.eq.${router.id},router_id.is.null`),
-          supabaseAdmin
-            .from("vouchers")
-            .select("code,status,expires_at,bound_mac,package_id")
-            .eq("tenant_id", router.tenant_id)
-            .in(
-              "status",
-              maintenance.some((notice) => notice.mode === "block_new")
-                ? ["used", "active"]
-                : ["unused", "used", "active"],
-            )
-            .or(`expires_at.is.null,expires_at.gt.${now}`),
-          supabaseAdmin
-            .from("payments")
-            .select("mpesa_receipt,bound_mac,package_id")
-            .eq("tenant_id", router.tenant_id)
-            .eq("status", "success")
-            .not("mpesa_receipt", "is", null)
-            .gt("expires_at", now),
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
           supabaseAdmin
             .from("packages")
             .select(
@@ -419,7 +322,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             )
             .eq("tenant_id", router.tenant_id)
             .eq("kind", "pppoe"),
-<<<<<<< HEAD
           fetchAllPages((from, to) =>
             supabaseAdmin
               .from("tv_devices")
@@ -430,14 +332,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
               .order("id")
               .range(from, to),
           ),
-=======
-          supabaseAdmin
-            .from("tv_devices")
-            .select("id,package_id,mac_address,status,expires_at")
-            .eq("tenant_id", router.tenant_id)
-            .eq("status", "active")
-            .gt("expires_at", now),
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
           // Device limit of each hotspot/voucher package (one package = one device by default).
           supabaseAdmin
             .from("packages")
@@ -493,7 +387,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
         const host = appHost(getRequestHost());
         const lines: string[] = [
           "# NetGrid sync",
-<<<<<<< HEAD
           // Every installer below writes to the router ONLY when something differs from what is there.
           // The old code removed and re-added all of these on every sync, a constant stream of
           // configuration writes that a power cut could interrupt.
@@ -506,53 +399,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
           // One sync soon after every boot, and the hotspot pages on persistent storage (flash).
           ...buildBootSyncLines(),
           ...buildHotspotHtmlDirectoryMigrationLines(),
-=======
-          ':do { :if ([:len [/system scheduler find name=netgrid-sync]] = 0) do={ /system scheduler add name=netgrid-sync interval=5m on-event="/system script run netgrid-sync" } else={ /system scheduler set [find name=netgrid-sync] interval=5m } } on-error={}',
-          ':do { :if ([:len [/system scheduler find name=netgrid-wan]] = 0) do={ /system scheduler add name=netgrid-wan interval=1m on-event="/system script run netgrid-wan" } else={ /system scheduler set [find name=netgrid-wan] interval=1m } } on-error={}',
-          "/system script",
-          ":do { remove [find name=netgrid-voucher-sync] } on-error={}",
-          `add name=netgrid-voucher-sync source={
-  :do {
-    /tool fetch url="https://${host}/api/public/router/sync/${params.token}?vouchers=1" dst-path=netgrid-vouchers.rsc mode=https
-    :delay 1s
-    /import file-name=netgrid-vouchers.rsc verbose=no
-    :do { /file remove [find name=netgrid-vouchers.rsc] } on-error={}
-  } on-error={ :log warning "NetGrid: voucher refresh failed" }
-}`,
-          ":do { remove [find where name=netgrid-heartbeat] } on-error={}",
-          `:do { add name=netgrid-heartbeat source={
-  :global ngLat; :global ngLoss; :global ngJit; :global ngDns;
-  :local r [/system resource get];
-  :local cpu ($r->"cpu-load");
-  :local mf (($r->"free-memory")/1048576);
-  :local mt (($r->"total-memory")/1048576);
-  :local up ($r->"uptime");
-  :local ver ($r->"version");
-  :local board ($r->"board-name");
-  :local arch ($r->"architecture-name");
-  :local hf 0; :do { :set hf (([/system resource get free-hdd-space])/1048576) } on-error={};
-  :local wan ""; :do { :set wan [/ip address get [find interface=ether1] address] } on-error={};
-  :if ($wan = "") do={ :do { :set wan [/ip address get [find dynamic=yes and disabled=no] address] } on-error={} };
-  :local lan ""; :do { :set lan [/ip address get [find interface=netgrid-lan] address] } on-error={};
-  :local volt 0; :do { :set volt [/system health get voltage] } on-error={};
-  :local temp 0; :do { :set temp [/system health get temperature] } on-error={};
-  :local mac ""; :do { :set mac [/interface ethernet get ether1 mac-address] } on-error={};
-  :if ($mac = "") do={ :do { :set mac [/interface bridge get [find name=netgrid-lan] mac-address] } on-error={} };
-  :local umac ""; :do { :local gw [/ip route get [find dst-address="0.0.0.0/0" active=yes] gateway]; :if ($gw != "") do={ :set umac [/ip arp get [find address=$gw] mac-address] } } on-error={};
-  :local hc 0; :do { :set hc [:len [/ip hotspot active find]] } on-error={};
-  :local pc 0; :do { :set pc [:len [/ppp active find where service=pppoe]] } on-error={};
-  :local wc 0; :do { :set wc [:len [/interface wireless registration-table find]] } on-error={};
-  :if ($wc = 0) do={ :do { :set wc [:len [/interface wifi registration-table find]] } on-error={} };
-  :local d ("cpu=" . $cpu . "&mem-free=" . $mf . "&mem-total=" . $mt . "&hdd-free=" . $hf . "&uptime=" . $up . "&temp=" . $temp . "&voltage=" . $volt . "&version=" . $ver . "&board=" . $board . "&arch=" . $arch . "&wan-ip=" . $wan . "&lan-ip=" . $lan . "&mac=" . $mac . "&uplink-mac=" . $umac . "&hotspot-clients=" . $hc . "&pppoe-clients=" . $pc . "&wireless-clients=" . $wc . "&latency=" . $ngLat . "&loss=" . $ngLoss . "&jitter=" . $ngJit . "&dns=" . $ngDns);
-  :do {
-    /tool fetch url="https://${host}/api/public/router/heartbeat/${params.token}" http-method=post http-data=$d mode=https keep-result=no
-  } on-error={ :log warning "NetGrid: heartbeat failed" }
-} } on-error={}`,
-          ':do { :if ([:len [/system scheduler find name=netgrid-heartbeat]] = 0) do={ /system scheduler add name=netgrid-heartbeat interval=1m on-event="/system script run netgrid-heartbeat" } else={ /system scheduler set [find name=netgrid-heartbeat] interval=1m on-event="/system script run netgrid-heartbeat" } } on-error={}',
-          ":do { /system script run netgrid-heartbeat } on-error={}",
-          "/system scheduler",
-          ':do { :if ([:len [find name=netgrid-voucher-sync]] = 0) do={ add name=netgrid-voucher-sync interval=10s on-event="/system script run netgrid-voucher-sync" } else={ set [find name=netgrid-voucher-sync] interval=10s on-event="/system script run netgrid-voucher-sync" } } on-error={}',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
         ];
 
         // PPPoE: secrets + per-package speed profiles; expired/removed clients are disconnected.
@@ -600,7 +446,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             "sync: voucher query failed, retrying without bound_mac:",
             vouchersError.message,
           );
-<<<<<<< HEAD
           const retry = await fetchAllPages((from, to) =>
             supabaseAdmin
               .from("vouchers")
@@ -616,19 +461,6 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
               .order("id")
               .range(from, to),
           );
-=======
-          const retry = await supabaseAdmin
-            .from("vouchers")
-            .select("code,status,expires_at,package_id")
-            .eq("tenant_id", router.tenant_id)
-            .in(
-              "status",
-              maintenance.some((notice) => notice.mode === "block_new")
-                ? ["used", "active"]
-                : ["unused", "used", "active"],
-            )
-            .or(`expires_at.is.null,expires_at.gt.${now}`);
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
           if (retry.error) console.error("sync: voucher query failed:", retry.error.message);
           voucherRows = retry.error ? null : retry.data;
         }
@@ -707,14 +539,9 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
         // voucher. Voucher expiry is enforced from the database, so the router adds no silent
         // timeout of its own. Runs on every sync, so existing routers are fixed without re-running
         // Setup.
-<<<<<<< HEAD
         // Written only when a timeout is not already "none".
         lines.push(
           ':do { :local ngHs [/ip hotspot find where name=netgrid-hs]; :if ([:len $ngHs] > 0) do={ :local ngI ("" . [/ip hotspot get $ngHs idle-timeout]); :local ngK ("" . [/ip hotspot get $ngHs keepalive-timeout]); :if ((($ngI != "none") && ($ngI != "")) || (($ngK != "none") && ($ngK != ""))) do={ /ip hotspot set $ngHs idle-timeout=none keepalive-timeout=none } } } on-error={ :log warning "NetGrid: could not relax hotspot session timeouts" }',
-=======
-        lines.push(
-          ':do { /ip hotspot set [find name=netgrid-hs] idle-timeout=none keepalive-timeout=none } on-error={ :log warning "NetGrid: could not relax hotspot session timeouts" }',
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
         );
 
         // Diagnostics and agents

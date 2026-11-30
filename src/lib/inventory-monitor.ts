@@ -80,15 +80,11 @@ export function buildDeviceMonitorLines(targets: MonitorTarget[], reportUrl: str
     "  }",
     "  :if ([:len [/system scheduler find where name=netgrid-inventory]] = 0) do={",
     '    /system scheduler add name=netgrid-inventory interval=5m on-event="/system script run netgrid-inventory"',
-<<<<<<< HEAD
     "  } else={",
     "    :local ngSch [/system scheduler find where name=netgrid-inventory]",
     // only written when the interval really differs (an unchanged scheduler is left alone)
     '    :if (("" . [/system scheduler get $ngSch interval]) != [:tostr [:totime 5m]]) do={ /system scheduler set $ngSch interval=5m }',
     "  }",
-=======
-    "  } else={ /system scheduler set [find where name=netgrid-inventory] interval=5m }",
->>>>>>> 6aeffd16cee102d6a0e568c65a10f345a007c1ca
     // netwatch entries: drop stale ones, fix changed IPs, add missing ones
     `  :foreach n in=[/tool netwatch find where comment~"^${NETWATCH_PREFIX}"] do={`,
     "    :local c [/tool netwatch get $n comment]",
