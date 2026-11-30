@@ -12,6 +12,7 @@ import { normalizePhone } from "@/lib/mpesa.server";
 import { requireSupabaseAal2 } from "@/lib/require-aal2";
 import { startPlatformDarajaStkPush } from "@/lib/daraja.server";
 import { loadPlatformServiceSecrets } from "@/lib/platform-service-secrets.server";
+import { sendPlatformShopQuoteEmail } from "@/lib/platform-shop-email.server";
 import { clientIp, rateLimit } from "@/lib/rate-limit.server";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -71,10 +72,120 @@ const TrackOrderSchema = z.object({
   phone: z.string().trim().min(7).max(30),
 });
 
+const PublicPlaceOrderSchema = PlaceOrderSchema.extend({
+  contactEmail: z.string().trim().email().max(254),
+});
+
+const RfqItemSchema = z.object({
+  description: z.string().trim().min(2).max(500),
+  quantity: z.number().int().min(1).max(100_000),
+  productId: z.string().uuid().optional(),
+});
+
+const RfqUploadSchema = z.object({
+  fileName: z.string().trim().min(1).max(180),
+  contentType: z.enum([
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]),
+  base64Data: z.string().min(16).max(4_200_000),
+});
+
+const SubmitRfqSchema = z
+  .object({
+    contactName: z.string().trim().min(1).max(120),
+    companyName: z.string().trim().max(160).default(""),
+    email: z.string().trim().email().max(254),
+    phone: z.string().trim().min(7).max(30),
+    shippingCounty: z.string().trim().max(80).default(""),
+    shippingTown: z.string().trim().max(80).default(""),
+    deliveryAddress: z.string().trim().max(500).default(""),
+    deliveryNote: z.string().trim().max(1000).default(""),
+    projectSummary: z.string().trim().min(20).max(3000),
+    requestedItems: z.array(RfqItemSchema).max(50).default([]),
+    boqUpload: RfqUploadSchema.nullable().default(null),
+  })
+  .refine((value) => value.requestedItems.length > 0 || value.boqUpload !== null, {
+    message: "Add requested items or attach a bill of quantities.",
+  });
+
+const RfqLookupSchema = z.object({
+  rfqNumber: z.string().trim().min(4).max(40),
+  phone: z.string().trim().min(7).max(30),
+});
+
+const SaveRfqQuoteSchema = z.object({
+  rfqId: z.string().uuid(),
+  status: z.enum([
+    "submitted",
+    "under_review",
+    "supplier_sourcing",
+    "quotation_prepared",
+    "sent_to_customer",
+    "rejected",
+  ]),
+  adminNote: z.string().trim().max(2000).default(""),
+  quoteTerms: z.string().trim().max(3000).default(""),
+  quoteValidUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  quoteShippingKes: z.number().int().min(0).max(2_000_000_000),
+  quoteItems: z
+    .array(
+      z.object({
+        productId: z.string().uuid().nullable().default(null),
+        sku: z.string().trim().max(48).default(""),
+        description: z.string().trim().min(1).max(500),
+        quantity: z.number().int().min(1).max(100_000),
+        unitPriceKes: z.number().int().min(1).max(1_000_000),
+        taxKes: z.number().int().min(0).max(2_000_000_000).default(0),
+      }),
+    )
+    .max(100),
+});
+
 const UploadProductImageSchema = z.object({
   contentType: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
   base64Data: z.string().min(16).max(4_500_000),
 });
+
+const RFQ_FILE_MIME_BY_EXTENSION: Record<string, z.infer<typeof RfqUploadSchema>["contentType"]> = {
+  pdf: "application/pdf",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function decodeRfqAttachment(upload: z.infer<typeof RfqUploadSchema>): {
+  bytes: Buffer;
+  extension: string;
+} {
+  const extension = upload.fileName.toLowerCase().split(".").pop() ?? "";
+  if (RFQ_FILE_MIME_BY_EXTENSION[extension] !== upload.contentType) {
+    throw new Error("Choose a matching PDF, Excel, or Word file.");
+  }
+  const bytes = Buffer.from(upload.base64Data, "base64");
+  if (
+    !bytes.length ||
+    bytes.length > 3 * 1024 * 1024 ||
+    bytes.toString("base64") !== upload.base64Data
+  ) {
+    throw new Error("The BOQ file must be a valid file smaller than 3 MB.");
+  }
+  const validSignature =
+    extension === "pdf"
+      ? bytes.subarray(0, 5).toString("ascii") === "%PDF-"
+      : extension === "xls" || extension === "doc"
+        ? bytes.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
+        : bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  if (!validSignature) throw new Error("The BOQ file content does not match its file type.");
+  return { bytes, extension };
+}
 
 function parseOptionalKenyanPhone(raw: string | undefined): string | null {
   const trimmed = raw?.trim();
@@ -309,6 +420,81 @@ async function startShopOrderPayment(
   }
 }
 
+async function createShopOrderAndStartPayment(
+  data: z.infer<typeof PlaceOrderSchema>,
+  tenantId: string | null,
+  keepOrderIfPaymentFails = false,
+): Promise<{ orderNumber: string; paymentPromptStarted: boolean }> {
+  const { error: expirationError } = await supabaseAdmin.rpc("expire_platform_shop_orders");
+  if (expirationError) throw expirationError;
+  const phone = normalizePhone(data.phone);
+  if (!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan M-Pesa number.");
+  const alternatePhone = parseOptionalKenyanPhone(data.alternatePhone);
+  const { data: created, error } = await supabaseAdmin.rpc("place_platform_shop_order", {
+    p_tenant_id: tenantId,
+    p_contact_name: data.contactName,
+    p_phone: phone,
+    p_delivery_address: data.deliveryAddress,
+    p_delivery_note: data.deliveryNote,
+    p_items: data.items.map((item) => ({
+      product_id: item.productId,
+      quantity: item.quantity,
+    })),
+  });
+  if (error) {
+    if (error.code === "23514") throw new Error("Some selected items are no longer in stock.");
+    throw error;
+  }
+  const order = created?.[0];
+  if (!order) throw new Error("Could not create the equipment order.");
+
+  const { error: shippingError } = await supabaseAdmin
+    .from("platform_shop_orders")
+    .update({
+      delivery_method: data.deliveryMethod,
+      shipping_county: data.shippingCounty,
+      shipping_town: data.shippingTown,
+      recipient_email: data.recipientEmail?.trim() || null,
+      alternate_phone: alternatePhone,
+    })
+    .eq("id", order.order_id);
+  if (shippingError) {
+    console.error("Could not persist extended shipping fields on order", shippingError);
+    const { error: cancelError } = await supabaseAdmin
+      .from("platform_shop_orders")
+      .update({ status: "cancelled", payment_status: "failed" })
+      .eq("id", order.order_id)
+      .eq("status", "pending_payment");
+    if (cancelError) {
+      console.error("Could not release stock after shipping details failed to save", cancelError);
+    }
+    throw shippingError;
+  }
+
+  let paymentPromptStarted = false;
+  try {
+    await startShopOrderPayment(
+      { id: order.order_id, order_number: order.order_number, phone, total_kes: order.total_kes },
+      phone,
+    );
+    paymentPromptStarted = true;
+  } catch (error) {
+    if (keepOrderIfPaymentFails) {
+      console.error("Could not start M-Pesa for public shop order", error);
+    } else {
+      const { error: cancelError } = await supabaseAdmin
+        .from("platform_shop_orders")
+        .update({ status: "cancelled", payment_status: "failed" })
+        .eq("id", order.order_id)
+        .eq("status", "pending_payment");
+      if (cancelError)
+        console.error("Could not release stock for failed shop checkout", cancelError);
+      throw error;
+    }
+  }
+  return { orderNumber: order.order_number, paymentPromptStarted };
+}
+
 /** Returns active shop products with available stock counts for the public landing storefront. */
 export const getPublicDeviceShopCatalog = createServerFn({ method: "GET" }).handler(
   async (): Promise<{ products: PublicShopProduct[] }> => {
@@ -322,6 +508,216 @@ export const getPublicDeviceShopCatalog = createServerFn({ method: "GET" }).hand
   },
 );
 
+export const placePublicDeviceShopOrder = createServerFn({ method: "POST" })
+  .validator((input: z.input<typeof PublicPlaceOrderSchema>) => PublicPlaceOrderSchema.parse(input))
+  .handler(async ({ data }) => {
+    const ip = clientIp(getRequest());
+    if (!rateLimit(`public-device-shop-checkout:${ip}`, 8, 15 * 60_000)) {
+      throw new Error("Too many checkout attempts. Please wait and try again.");
+    }
+    const { contactEmail, ...checkout } = data;
+    const order = await createShopOrderAndStartPayment(
+      { ...checkout, recipientEmail: contactEmail },
+      null,
+      true,
+    );
+    return {
+      ...order,
+      message: order.paymentPromptStarted
+        ? "Order created. Check your phone for the M-Pesa prompt."
+        : "Order saved, but the M-Pesa prompt could not start. Track the order and retry payment.",
+    };
+  });
+
+export const retryPublicDeviceShopPayment = createServerFn({ method: "POST" })
+  .validator((input: z.input<typeof TrackOrderSchema>) => TrackOrderSchema.parse(input))
+  .handler(async ({ data }) => {
+    const ip = clientIp(getRequest());
+    if (!rateLimit(`public-device-shop-payment-retry:${ip}`, 6, 15 * 60_000)) {
+      throw new Error("Too many payment attempts. Please wait and try again.");
+    }
+    const { error: expirationError } = await supabaseAdmin.rpc("expire_platform_shop_orders");
+    if (expirationError) throw expirationError;
+    const phone = normalizePhone(data.phone);
+    if (!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan M-Pesa number.");
+    const { data: order, error } = await supabaseAdmin
+      .from("platform_shop_orders")
+      .select("id,order_number,phone,alternate_phone,total_kes,status,payment_status")
+      .eq("order_number", data.orderNumber.trim().toUpperCase())
+      .maybeSingle();
+    if (error) throw error;
+    if (
+      !order ||
+      (order.phone !== phone && order.alternate_phone !== phone) ||
+      order.status !== "pending_payment" ||
+      order.payment_status === "completed"
+    ) {
+      throw new Error("No unpaid order matched that order number and phone number.");
+    }
+    await startShopOrderPayment(order, phone);
+    return { message: "Check your phone for the M-Pesa prompt." };
+  });
+
+export const submitPublicDeviceShopRfq = createServerFn({ method: "POST" })
+  .validator((input: z.input<typeof SubmitRfqSchema>) => SubmitRfqSchema.parse(input))
+  .handler(async ({ data }) => {
+    const ip = clientIp(getRequest());
+    if (!rateLimit(`public-device-shop-rfq:${ip}`, 5, 15 * 60_000)) {
+      throw new Error("Too many quotation requests. Please wait and try again.");
+    }
+    const phone = normalizePhone(data.phone);
+    if (!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan mobile number.");
+
+    let boqPath: string | null = null;
+    if (data.boqUpload) {
+      const { bytes, extension } = decodeRfqAttachment(data.boqUpload);
+      boqPath = `rfqs/${Date.now()}-${randomBytes(12).toString("hex")}.${extension}`;
+      const { error: uploadError } = await supabaseAdmin.storage
+        .from("shop-rfq-files")
+        .upload(boqPath, bytes, {
+          contentType: data.boqUpload.contentType,
+          upsert: false,
+        });
+      if (uploadError) throw uploadError;
+    }
+
+    const { data: submitted, error } = await supabaseAdmin.rpc("submit_platform_shop_rfq", {
+      p_contact_name: data.contactName,
+      p_company_name: data.companyName,
+      p_email: data.email.toLowerCase(),
+      p_phone: phone,
+      p_shipping_county: data.shippingCounty,
+      p_shipping_town: data.shippingTown,
+      p_delivery_address: data.deliveryAddress,
+      p_delivery_note: data.deliveryNote,
+      p_project_summary: data.projectSummary,
+      p_boq_storage_path: boqPath,
+      p_requested_items: data.requestedItems.map((item) => ({
+        description: item.description,
+        quantity: item.quantity,
+        product_id: item.productId ?? null,
+      })),
+    });
+    if (error) {
+      if (boqPath) {
+        const { error: cleanupError } = await supabaseAdmin.storage
+          .from("shop-rfq-files")
+          .remove([boqPath]);
+        if (cleanupError) {
+          console.error("Could not remove BOQ uploaded for a rejected RFQ", cleanupError);
+        }
+      }
+      throw error;
+    }
+    const rfq = submitted?.[0];
+    if (!rfq) throw new Error("Could not create the quotation request.");
+    return { rfqNumber: rfq.rfq_number };
+  });
+
+export const getPublicDeviceShopRfq = createServerFn({ method: "POST" })
+  .validator((input: z.input<typeof RfqLookupSchema>) => RfqLookupSchema.parse(input))
+  .handler(async ({ data }) => {
+    const ip = clientIp(getRequest());
+    if (!rateLimit(`public-device-shop-rfq-lookup:${ip}`, 20, 60_000)) {
+      throw new Error("Too many quotation lookups. Please wait a minute and try again.");
+    }
+    const phone = normalizePhone(data.phone);
+    if (!/^254[17]\d{8}$/.test(phone))
+      throw new Error("Enter the Kenyan phone number used on the request.");
+    const { data: rfq, error } = await supabaseAdmin
+      .from("platform_shop_rfqs")
+      .select(
+        "id,rfq_number,status,project_summary,quote_valid_until,quote_shipping_kes,quote_tax_kes,quote_total_kes,quote_terms,accepted_order_id",
+      )
+      .eq("rfq_number", data.rfqNumber.trim().toUpperCase())
+      .eq("phone", phone)
+      .maybeSingle();
+    if (error) throw error;
+    if (!rfq) throw new Error("No quotation matched that reference and phone number.");
+
+    const [requestedResult, quoteResult, orderResult] = await Promise.all([
+      supabaseAdmin
+        .from("platform_shop_rfq_items")
+        .select("id,requested_description,quantity")
+        .eq("rfq_id", rfq.id)
+        .order("created_at"),
+      ["sent_to_customer", "accepted", "order_created", "fulfilled"].includes(rfq.status)
+        ? supabaseAdmin
+            .from("platform_shop_rfq_quote_items")
+            .select("id,sku,description,quantity,unit_price_kes,tax_kes,line_total_kes")
+            .eq("rfq_id", rfq.id)
+            .order("created_at")
+        : Promise.resolve({ data: [], error: null }),
+      rfq.accepted_order_id
+        ? supabaseAdmin
+            .from("platform_shop_orders")
+            .select("order_number,status")
+            .eq("id", rfq.accepted_order_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+    if (requestedResult.error) throw requestedResult.error;
+    if (quoteResult.error) throw quoteResult.error;
+    if (orderResult.error) throw orderResult.error;
+    return {
+      rfqNumber: rfq.rfq_number,
+      status: rfq.status,
+      projectSummary: rfq.project_summary,
+      requestedItems: requestedResult.data ?? [],
+      quoteItems: quoteResult.data ?? [],
+      quoteValidUntil: rfq.quote_valid_until,
+      quoteShippingKes: rfq.quote_shipping_kes,
+      quoteTaxKes: rfq.quote_tax_kes,
+      quoteTotalKes: rfq.quote_total_kes,
+      quoteTerms: rfq.quote_terms,
+      order: orderResult.data,
+    };
+  });
+
+export const respondPublicDeviceShopRfq = createServerFn({ method: "POST" })
+  .validator((input: z.input<typeof RfqLookupSchema> & { accept: boolean }) =>
+    z.object({ ...RfqLookupSchema.shape, accept: z.boolean() }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const ip = clientIp(getRequest());
+    if (!rateLimit(`public-device-shop-rfq-response:${ip}`, 10, 15 * 60_000)) {
+      throw new Error("Too many quotation responses. Please wait and try again.");
+    }
+    const phone = normalizePhone(data.phone);
+    if (!/^254[17]\d{8}$/.test(phone))
+      throw new Error("Enter the Kenyan phone number used on the request.");
+    const { data: result, error } = await supabaseAdmin.rpc("respond_platform_shop_rfq", {
+      p_rfq_number: data.rfqNumber.trim().toUpperCase(),
+      p_phone: phone,
+      p_accept: data.accept,
+    });
+    if (error) throw error;
+    const response = result?.[0];
+    if (!response) throw new Error("Could not update the quotation response.");
+    let paymentPromptStarted = false;
+    if (response.order_status === "pending_payment" && response.order_id && response.order_number) {
+      try {
+        await startShopOrderPayment(
+          {
+            id: response.order_id,
+            order_number: response.order_number,
+            phone,
+            total_kes: response.total_kes,
+          },
+          phone,
+        );
+        paymentPromptStarted = true;
+      } catch (paymentError) {
+        console.error("Could not start M-Pesa for an accepted RFQ order", paymentError);
+      }
+    }
+    return {
+      orderNumber: response.order_number,
+      orderStatus: response.order_status,
+      paymentPromptStarted,
+    };
+  });
+
 /** Public order tracker verified by both order number and buyer phone number. */
 export const trackPublicDeviceShopOrder = createServerFn({ method: "POST" })
   .validator((input: z.input<typeof TrackOrderSchema>) => TrackOrderSchema.parse(input))
@@ -329,6 +725,8 @@ export const trackPublicDeviceShopOrder = createServerFn({ method: "POST" })
     if (!rateLimit(`device-shop-tracking:${clientIp(getRequest())}`, 20, 60_000)) {
       throw new Error("Too many tracking attempts. Please wait a minute and try again.");
     }
+    const { error: expirationError } = await supabaseAdmin.rpc("expire_platform_shop_orders");
+    if (expirationError) throw expirationError;
     const normalizedPhone = normalizePhone(data.phone);
     if (!/^254[17]\d{8}$/.test(normalizedPhone)) {
       throw new Error("Enter the Kenyan M-Pesa phone number used on the order.");
@@ -422,7 +820,7 @@ export const getSuperAdminDeviceShop = createServerFn({ method: "POST" })
     await requireShopSuperAdmin(context.userId);
     const { error: expirationError } = await supabaseAdmin.rpc("expire_platform_shop_orders");
     if (expirationError) throw expirationError;
-    const [productsResult, ordersResult, tenantsResult] = await Promise.all([
+    const [productsResult, ordersResult, tenantsResult, rfqsResult] = await Promise.all([
       supabaseAdmin.from("platform_shop_products").select("*").order("name"),
       supabaseAdmin
         .from("platform_shop_orders")
@@ -430,14 +828,56 @@ export const getSuperAdminDeviceShop = createServerFn({ method: "POST" })
         .order("created_at", { ascending: false })
         .limit(200),
       supabaseAdmin.from("tenants").select("id,name,slug"),
+      supabaseAdmin
+        .from("platform_shop_rfqs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200),
     ]);
     if (productsResult.error) throw productsResult.error;
     if (ordersResult.error) throw ordersResult.error;
     if (tenantsResult.error) throw tenantsResult.error;
+    if (rfqsResult.error) throw rfqsResult.error;
     const orders = ordersResult.data ?? [];
+    const rfqs = rfqsResult.data ?? [];
     const { itemsByOrder, eventsByOrder } = await loadOrderRelations(
       orders.map((order) => order.id),
     );
+    const rfqIds = rfqs.map((rfq) => rfq.id);
+    const [requestedItemsResult, quoteItemsResult, rfqEventsResult] = rfqIds.length
+      ? await Promise.all([
+          supabaseAdmin.from("platform_shop_rfq_items").select("*").in("rfq_id", rfqIds),
+          supabaseAdmin
+            .from("platform_shop_rfq_quote_items")
+            .select("*")
+            .in("rfq_id", rfqIds)
+            .order("created_at"),
+          supabaseAdmin
+            .from("platform_shop_rfq_events")
+            .select("*")
+            .in("rfq_id", rfqIds)
+            .order("created_at"),
+        ])
+      : [
+          { data: [], error: null },
+          { data: [], error: null },
+          { data: [], error: null },
+        ];
+    if (requestedItemsResult.error) throw requestedItemsResult.error;
+    if (quoteItemsResult.error) throw quoteItemsResult.error;
+    if (rfqEventsResult.error) throw rfqEventsResult.error;
+    const requestedItemsByRfq = new Map<string, Tables<"platform_shop_rfq_items">[]>();
+    for (const item of requestedItemsResult.data ?? []) {
+      requestedItemsByRfq.set(item.rfq_id, [...(requestedItemsByRfq.get(item.rfq_id) ?? []), item]);
+    }
+    const quoteItemsByRfq = new Map<string, Tables<"platform_shop_rfq_quote_items">[]>();
+    for (const item of quoteItemsResult.data ?? []) {
+      quoteItemsByRfq.set(item.rfq_id, [...(quoteItemsByRfq.get(item.rfq_id) ?? []), item]);
+    }
+    const rfqEventsByRfq = new Map<string, Tables<"platform_shop_rfq_events">[]>();
+    for (const event of rfqEventsResult.data ?? []) {
+      rfqEventsByRfq.set(event.rfq_id, [...(rfqEventsByRfq.get(event.rfq_id) ?? []), event]);
+    }
     const tenantNames = new Map(
       (tenantsResult.data ?? []).map((tenant) => [tenant.id, tenant.name]),
     );
@@ -448,11 +888,144 @@ export const getSuperAdminDeviceShop = createServerFn({ method: "POST" })
       })),
       orders: orders.map((order) => ({
         ...order,
-        tenant_name: tenantNames.get(order.tenant_id) ?? "ISP tenant",
+        tenant_name: order.tenant_id
+          ? (tenantNames.get(order.tenant_id) ?? "ISP tenant")
+          : "Public customer",
         items: itemsByOrder.get(order.id) ?? [],
         events: eventsByOrder.get(order.id) ?? [],
       })),
+      rfqs: rfqs.map((rfq) => ({
+        ...rfq,
+        requested_items: requestedItemsByRfq.get(rfq.id) ?? [],
+        quote_items: quoteItemsByRfq.get(rfq.id) ?? [],
+        events: rfqEventsByRfq.get(rfq.id) ?? [],
+      })),
     };
+  });
+
+export const saveSuperAdminDeviceShopRfq = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: z.input<typeof SaveRfqQuoteSchema>) => SaveRfqQuoteSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await requireShopSuperAdmin(context.userId);
+    const { data: totalKes, error } = await supabaseAdmin.rpc("save_platform_shop_rfq_quote", {
+      p_rfq_id: data.rfqId,
+      p_status: data.status,
+      p_admin_note: data.adminNote,
+      p_quote_terms: data.quoteTerms,
+      p_quote_valid_until: data.quoteValidUntil,
+      p_quote_shipping_kes: data.quoteShippingKes,
+      p_quote_items: data.quoteItems.map((item) => ({
+        product_id: item.productId,
+        sku: item.sku,
+        description: item.description,
+        quantity: item.quantity,
+        unit_price_kes: item.unitPriceKes,
+        tax_kes: item.taxKes,
+      })),
+      p_actor_id: context.userId,
+    });
+    if (error) throw error;
+    let emailSent: boolean | null = null;
+    if (data.status === "sent_to_customer") {
+      try {
+        const { data: rfq, error: rfqError } = await supabaseAdmin
+          .from("platform_shop_rfqs")
+          .select("contact_name,email,rfq_number,quote_total_kes,quote_valid_until,quote_terms")
+          .eq("id", data.rfqId)
+          .single();
+        if (rfqError) throw rfqError;
+        const secrets = await loadPlatformServiceSecrets();
+        const appBaseUrl = secrets.APP_BASE_URL?.trim();
+        if (!appBaseUrl) throw new Error("The platform application URL is not configured.");
+        const baseUrl = new URL(appBaseUrl);
+        if (baseUrl.protocol !== "https:" || baseUrl.username || baseUrl.password) {
+          throw new Error("The platform application URL must use HTTPS.");
+        }
+        await sendPlatformShopQuoteEmail({
+          recipient: rfq.email,
+          contactName: rfq.contact_name,
+          rfqNumber: rfq.rfq_number,
+          totalKes: rfq.quote_total_kes,
+          quoteValidUntil: rfq.quote_valid_until ?? "",
+          quoteTerms: rfq.quote_terms,
+          marketplaceUrl: new URL("/marketplace", baseUrl).toString(),
+        });
+        emailSent = true;
+      } catch (emailError) {
+        console.error("Could not email the customer their device shop quotation", emailError);
+        emailSent = false;
+      }
+    }
+    return { totalKes, emailSent };
+  });
+
+export const getSuperAdminDeviceShopRfqFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: { rfqId: string }) => z.object({ rfqId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requireShopSuperAdmin(context.userId);
+    const { data: rfq, error } = await supabaseAdmin
+      .from("platform_shop_rfqs")
+      .select("boq_storage_path")
+      .eq("id", data.rfqId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!rfq?.boq_storage_path) throw new Error("This request has no attached BOQ file.");
+    const { data: signed, error: signedError } = await supabaseAdmin.storage
+      .from("shop-rfq-files")
+      .createSignedUrl(rfq.boq_storage_path, 60);
+    if (signedError) throw signedError;
+    return { url: signed.signedUrl };
+  });
+
+export const confirmSuperAdminDeviceShopOrderAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: { orderId: string }) => z.object({ orderId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requireShopSuperAdmin(context.userId);
+    const { data: confirmed, error } = await supabaseAdmin.rpc(
+      "confirm_platform_shop_order_availability",
+      { p_order_id: data.orderId, p_actor_id: context.userId },
+    );
+    if (error) throw error;
+    const order = confirmed?.[0];
+    if (!order) throw new Error("Could not confirm supplier availability.");
+    try {
+      await startShopOrderPayment(
+        {
+          id: data.orderId,
+          order_number: order.order_number,
+          phone: order.phone,
+          total_kes: order.total_kes,
+        },
+        order.phone,
+      );
+    } catch (error) {
+      console.error("Availability confirmed but M-Pesa could not be started", error);
+      throw new Error(
+        "Availability was confirmed, but the M-Pesa prompt could not start. Retry payment from the order desk.",
+      );
+    }
+    return { orderNumber: order.order_number };
+  });
+
+export const retrySuperAdminDeviceShopPayment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: { orderId: string }) => z.object({ orderId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requireShopSuperAdmin(context.userId);
+    const { data: order, error } = await supabaseAdmin
+      .from("platform_shop_orders")
+      .select("id,order_number,phone,total_kes,status,payment_status")
+      .eq("id", data.orderId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!order || order.status !== "pending_payment" || order.payment_status === "completed") {
+      throw new Error("This order is no longer awaiting payment.");
+    }
+    await startShopOrderPayment(order, order.phone);
+    return { message: "M-Pesa prompt sent." };
   });
 
 /** Uploads a product image into the platform shop-assets Storage bucket and returns its public route. */
@@ -533,68 +1106,8 @@ export const placeDeviceShopOrder = createServerFn({ method: "POST" })
   .validator((input: z.input<typeof PlaceOrderSchema>) => PlaceOrderSchema.parse(input))
   .handler(async ({ data, context }) => {
     const tenantId = await requireShopTenantAdmin(context.userId);
-    const { error: expirationError } = await supabaseAdmin.rpc("expire_platform_shop_orders");
-    if (expirationError) throw expirationError;
-    const phone = normalizePhone(data.phone);
-    if (!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan M-Pesa number.");
-    const alternatePhone = parseOptionalKenyanPhone(data.alternatePhone);
-    const { data: created, error } = await supabaseAdmin.rpc("place_platform_shop_order", {
-      p_tenant_id: tenantId,
-      p_contact_name: data.contactName,
-      p_phone: phone,
-      p_delivery_address: data.deliveryAddress,
-      p_delivery_note: data.deliveryNote,
-      p_items: data.items.map((item) => ({
-        product_id: item.productId,
-        quantity: item.quantity,
-      })),
-    });
-    if (error) {
-      if (error.code === "23514") throw new Error("Some selected items are no longer in stock.");
-      throw error;
-    }
-    const order = created?.[0];
-    if (!order) throw new Error("Could not create the equipment order.");
-
-    const { error: shippingError } = await supabaseAdmin
-      .from("platform_shop_orders")
-      .update({
-        delivery_method: data.deliveryMethod,
-        shipping_county: data.shippingCounty,
-        shipping_town: data.shippingTown,
-        recipient_email: data.recipientEmail?.trim() ? data.recipientEmail.trim() : null,
-        alternate_phone: alternatePhone,
-      })
-      .eq("id", order.order_id);
-    if (shippingError) {
-      console.error("Could not persist extended shipping fields on order", shippingError);
-      const { error: cancelError } = await supabaseAdmin
-        .from("platform_shop_orders")
-        .update({ status: "cancelled", payment_status: "failed" })
-        .eq("id", order.order_id)
-        .eq("status", "pending_payment");
-      if (cancelError) {
-        console.error("Could not release stock after shipping details failed to save", cancelError);
-      }
-      throw shippingError;
-    }
-
-    try {
-      await startShopOrderPayment(
-        { id: order.order_id, order_number: order.order_number, phone, total_kes: order.total_kes },
-        phone,
-      );
-    } catch (error) {
-      const { error: cancelError } = await supabaseAdmin
-        .from("platform_shop_orders")
-        .update({ status: "cancelled", payment_status: "failed" })
-        .eq("id", order.order_id)
-        .eq("status", "pending_payment");
-      if (cancelError)
-        console.error("Could not release stock for failed shop checkout", cancelError);
-      throw error;
-    }
-    return { orderNumber: order.order_number, message: "Check your phone for the M-Pesa prompt." };
+    const order = await createShopOrderAndStartPayment(data, tenantId);
+    return { ...order, message: "Check your phone for the M-Pesa prompt." };
   });
 
 export const retryDeviceShopPayment = createServerFn({ method: "POST" })
@@ -746,6 +1259,7 @@ export const updatePlatformShopOrder = createServerFn({ method: "POST" })
 
     const transitions: Record<string, string[]> = {
       pending_payment: ["cancelled"],
+      awaiting_supplier: ["cancelled"],
       payment_review: ["paid", "cancelled"],
       paid: ["processing", "cancelled"],
       processing: ["shipped", "cancelled"],

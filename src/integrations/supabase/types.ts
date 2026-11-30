@@ -28,7 +28,7 @@ type PlatformShopProductInsert = Pick<
 type PlatformShopOrderRow = {
   id: string;
   order_number: string;
-  tenant_id: string;
+  tenant_id: string | null;
   status: string;
   payment_status: string;
   payment_method: string;
@@ -48,6 +48,8 @@ type PlatformShopOrderRow = {
   tracking_reference: string | null;
   estimated_delivery_at: string | null;
   subtotal_kes: number;
+  tax_kes: number;
+  delivery_charge_kes: number;
   total_kes: number;
   paid_at: string | null;
   processing_at: string | null;
@@ -59,12 +61,12 @@ type PlatformShopOrderRow = {
 };
 type PlatformShopOrderInsert = Pick<
   PlatformShopOrderRow,
-  "order_number" | "tenant_id" | "contact_name" | "phone" | "delivery_address"
+  "order_number" | "contact_name" | "phone" | "delivery_address"
 > &
   Partial<
     Omit<
       PlatformShopOrderRow,
-      "order_number" | "tenant_id" | "contact_name" | "phone" | "delivery_address"
+      "order_number" | "contact_name" | "phone" | "delivery_address"
     >
   >;
 type PlatformShopOrderEventRow = {
@@ -87,6 +89,8 @@ type PlatformShopOrderItemRow = {
   quantity: number;
   unit_price_kes: number;
   line_total_kes: number;
+  tax_kes: number;
+  stock_reserved: boolean;
   created_at: string;
 };
 type PlatformShopOrderItemInsert = Pick<
@@ -99,6 +103,60 @@ type PlatformShopOrderItemInsert = Pick<
       "order_id" | "sku" | "product_name" | "quantity" | "unit_price_kes" | "line_total_kes"
     >
   >;
+type PlatformShopRfqRow = {
+  id: string;
+  rfq_number: string;
+  contact_name: string;
+  company_name: string;
+  email: string;
+  phone: string;
+  shipping_county: string;
+  shipping_town: string;
+  delivery_address: string;
+  delivery_note: string;
+  project_summary: string;
+  boq_storage_path: string | null;
+  status: string;
+  admin_note: string;
+  quote_valid_until: string | null;
+  quote_shipping_kes: number;
+  quote_tax_kes: number;
+  quote_total_kes: number;
+  quote_terms: string;
+  quoted_at: string | null;
+  accepted_order_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type PlatformShopRfqItemRow = {
+  id: string;
+  rfq_id: string;
+  product_id: string | null;
+  requested_description: string;
+  quantity: number;
+  created_at: string;
+};
+type PlatformShopRfqQuoteItemRow = {
+  id: string;
+  rfq_id: string;
+  product_id: string | null;
+  sku: string;
+  description: string;
+  quantity: number;
+  unit_price_kes: number;
+  tax_kes: number;
+  line_total_kes: number;
+  created_at: string;
+};
+type PlatformShopRfqEventRow = {
+  id: string;
+  rfq_id: string;
+  event_type: string;
+  title: string;
+  detail: string;
+  created_by: string | null;
+  created_at: string;
+};
 type PlatformShopStkPaymentRow = {
   id: string;
   order_id: string;
@@ -1291,6 +1349,19 @@ export type Database = {
       platform_shop_order_items: PlatformShopTable<
         PlatformShopOrderItemRow,
         PlatformShopOrderItemInsert
+      >;
+      platform_shop_rfqs: PlatformShopTable<PlatformShopRfqRow, Partial<PlatformShopRfqRow>>;
+      platform_shop_rfq_items: PlatformShopTable<
+        PlatformShopRfqItemRow,
+        Partial<PlatformShopRfqItemRow>
+      >;
+      platform_shop_rfq_quote_items: PlatformShopTable<
+        PlatformShopRfqQuoteItemRow,
+        Partial<PlatformShopRfqQuoteItemRow>
+      >;
+      platform_shop_rfq_events: PlatformShopTable<
+        PlatformShopRfqEventRow,
+        Partial<PlatformShopRfqEventRow>
       >;
       platform_shop_stk_payments: PlatformShopTable<
         PlatformShopStkPaymentRow,
@@ -3578,6 +3649,10 @@ export type Database = {
       };
       check_router_liveness: { Args: { p_stale?: string }; Returns: number };
       expire_platform_shop_orders: { Args: { p_before?: string }; Returns: number };
+      confirm_platform_shop_order_availability: {
+        Args: { p_actor_id: string; p_order_id: string };
+        Returns: { order_number: string; phone: string; total_kes: number }[];
+      };
       fail_platform_shop_stk_payment: {
         Args: {
           p_checkout_request_id: string;
@@ -3593,11 +3668,49 @@ export type Database = {
           p_delivery_note: string;
           p_items: Json;
           p_phone: string;
-          p_tenant_id: string;
+          p_tenant_id: string | null;
         };
         Returns: {
           order_id: string;
           order_number: string;
+          total_kes: number;
+        }[];
+      };
+      submit_platform_shop_rfq: {
+        Args: {
+          p_boq_storage_path: string | null;
+          p_company_name: string;
+          p_contact_name: string;
+          p_delivery_address: string;
+          p_delivery_note: string;
+          p_email: string;
+          p_phone: string;
+          p_project_summary: string;
+          p_requested_items: Json;
+          p_shipping_county: string;
+          p_shipping_town: string;
+        };
+        Returns: { rfq_id: string; rfq_number: string }[];
+      };
+      save_platform_shop_rfq_quote: {
+        Args: {
+          p_actor_id: string;
+          p_admin_note: string;
+          p_quote_items: Json;
+          p_quote_shipping_kes: number;
+          p_quote_terms: string;
+          p_quote_valid_until: string | null;
+          p_rfq_id: string;
+          p_status: string;
+        };
+        Returns: number;
+      };
+      respond_platform_shop_rfq: {
+        Args: { p_accept: boolean; p_phone: string; p_rfq_number: string };
+        Returns: {
+          order_id: string | null;
+          order_number: string | null;
+          order_status: string;
           total_kes: number;
         }[];
       };

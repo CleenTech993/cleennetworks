@@ -145,7 +145,7 @@ const features = [
 function Landing() {
   const navigate = useNavigate();
   const demoAppUrl = import.meta.env.VITE_DEMO_APP_URL?.trim();
-  const { session, roles, isSuperAdmin } = useAuth();
+  const { roles, isSuperAdmin } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [shopSearch, setShopSearch] = useState("");
   const [trackingOrderNumber, setTrackingOrderNumber] = useState("");
@@ -492,39 +492,22 @@ function Landing() {
                   Hardware ready for your network.
                 </h2>
                 <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68756f] sm:text-base">
-                  Browse routers, ONTs, access points and fiber essentials supplied by NetGrid.
-                  Check live availability here, then sign in to your tenant console to order with
-                  M-Pesa.
+                  Browse routers, ONTs, access points and fiber essentials supplied by NetGrid. Shop
+                  with guest checkout, pay with M-Pesa, track deliveries, or request a custom
+                  quotation for a larger rollout.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                {canOrderFromConsole ? (
-                  <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
-                    <Link to="/tenant/shop">
-                      <ShoppingBag className="mr-2 h-4 w-4" />
-                      Open shop in console
-                    </Link>
+                <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
+                  <Link to="/marketplace">
+                    <ShoppingBag className="mr-2 h-4 w-4" />
+                    Browse marketplace
+                  </Link>
+                </Button>
+                {canOrderFromConsole && (
+                  <Button asChild variant="outline" className="rounded-full border-[#cbd9d0] px-5">
+                    <Link to="/tenant/shop">Order from console</Link>
                   </Button>
-                ) : (
-                  <>
-                    <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
-                      <Link to="/login">
-                        <ShoppingBag className="mr-2 h-4 w-4" />
-                        Sign in to order
-                      </Link>
-                    </Button>
-                    {!session && (
-                      <Button
-                        asChild
-                        variant="outline"
-                        className="rounded-full border-[#cbd9d0] px-5 text-[#30433c]"
-                      >
-                        <Link to="/signup" search={{ demo: false }}>
-                          Create workspace
-                        </Link>
-                      </Button>
-                    )}
-                  </>
                 )}
               </div>
             </div>
@@ -700,19 +683,14 @@ function Landing() {
                               <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                             </Link>
                           </Button>
-                        ) : session ? (
-                          <span className="text-xs font-medium text-[#68756f]">
-                            Tenant admin required
-                          </span>
                         ) : (
                           <Button
                             asChild
                             size="sm"
-                            variant="outline"
-                            className="rounded-full border-[#c5d9cb] bg-white px-4 text-[#153c32] hover:bg-[#e8f1e9]"
+                            className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]"
                           >
-                            <Link to="/login">
-                              Sign in to buy
+                            <Link to="/marketplace">
+                              Shop now
                               <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                             </Link>
                           </Button>

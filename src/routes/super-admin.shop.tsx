@@ -7,6 +7,7 @@ import {
   Check,
   CircleAlert,
   ClipboardList,
+  FileText,
   Link as LinkIcon,
   LoaderCircle,
   Package,
@@ -34,7 +35,11 @@ import {
 import {
   addPlatformShopOrderEvent,
   getSuperAdminDeviceShop,
+  getSuperAdminDeviceShopRfqFile,
+  saveSuperAdminDeviceShopRfq,
   savePlatformShopProduct,
+  confirmSuperAdminDeviceShopOrderAvailability,
+  retrySuperAdminDeviceShopPayment,
   updatePlatformShopOrder,
   uploadPlatformShopProductImage,
 } from "@/lib/device-shop.functions";
@@ -45,6 +50,7 @@ export const Route = createFileRoute("/super-admin/shop")({ component: SuperAdmi
 type ShopData = Awaited<ReturnType<typeof getSuperAdminDeviceShop>>;
 type Product = ShopData["products"][number];
 type Order = ShopData["orders"][number];
+type Rfq = ShopData["rfqs"][number];
 type ProductFormState = {
   id?: string;
   sku: string;
@@ -91,7 +97,7 @@ type OrderShippingDraft = {
 
 function SuperAdminDeviceShop() {
   const queryClient = useQueryClient();
-  const [section, setSection] = useState<"catalog" | "orders">("catalog");
+  const [section, setSection] = useState<"catalog" | "orders" | "rfqs">("catalog");
   const [form, setForm] = useState<ProductFormState | null>(null);
   const [orderDrafts, setOrderDrafts] = useState<Record<string, Partial<OrderShippingDraft>>>({});
   const { data, isLoading, error, refetch } = useQuery({
@@ -162,6 +168,56 @@ function SuperAdminDeviceShop() {
     onError: (cause) =>
       toast.error(cause instanceof Error ? cause.message : "Could not post tracking update."),
   });
+  const saveRfq = useMutation({
+    mutationFn: (input: Parameters<typeof saveSuperAdminDeviceShopRfq>[0]["data"]) =>
+      saveSuperAdminDeviceShopRfq({ data: input }),
+    onSuccess: async (result, variables) => {
+      if (variables.status === "sent_to_customer" && !result.emailSent) {
+        toast.error("Quote was saved, but the customer email could not be delivered.");
+      } else if (variables.status === "sent_to_customer") {
+        toast.success("Quotation emailed to the customer.");
+      } else {
+        toast.success("Quotation request updated.");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] });
+    },
+    onError: (cause) =>
+      toast.error(cause instanceof Error ? cause.message : "Could not update quotation request."),
+  });
+  const confirmAvailability = useMutation({
+    mutationFn: (orderId: string) =>
+      confirmSuperAdminDeviceShopOrderAvailability({ data: { orderId } }),
+    onSuccess: async (result) => {
+      toast.success(`Availability confirmed for ${result.orderNumber}.`);
+      await queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] });
+    },
+    onError: (cause) =>
+      toast.error(cause instanceof Error ? cause.message : "Could not confirm availability."),
+  });
+  const retryPayment = useMutation({
+    mutationFn: (orderId: string) => retrySuperAdminDeviceShopPayment({ data: { orderId } }),
+    onSuccess: async () => {
+      toast.success("M-Pesa prompt sent.");
+      await queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] });
+    },
+    onError: (cause) =>
+      toast.error(cause instanceof Error ? cause.message : "Could not retry payment."),
+  });
+  const downloadRfqFile = async (rfqId: string) => {
+    const fileWindow = window.open("about:blank", "_blank");
+    if (!fileWindow) {
+      toast.error("Allow pop-ups to open the private BOQ attachment.");
+      return;
+    }
+    fileWindow.opener = null;
+    try {
+      const { url } = await getSuperAdminDeviceShopRfqFile({ data: { rfqId } });
+      fileWindow.location.replace(url);
+    } catch (cause) {
+      fileWindow.close();
+      toast.error(cause instanceof Error ? cause.message : "Could not open the BOQ file.");
+    }
+  };
 
   const startEditing = (product?: Product) => {
     setForm(
@@ -190,7 +246,7 @@ function SuperAdminDeviceShop() {
     <div className="space-y-6">
       <PageHeader
         title="Platform device shop"
-        description="Manage the platform-owned equipment catalogue, stock and tenant orders."
+        description="Manage the platform-owned equipment catalogue, public and tenant orders, and customer quotations."
         action={
           <Button variant="outline" size="sm" onClick={() => void refetch()}>
             <RefreshCw className="mr-2 h-4 w-4" />
@@ -208,8 +264,8 @@ function SuperAdminDeviceShop() {
             </Badge>
             <h1 className="text-2xl font-semibold tracking-tight">Equip the ISP network.</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Publish products for tenant administrators, collect payment through platform Buy Goods
-              STK, then manage delivery from the order desk.
+              Sell equipment to public customers and tenant administrators, collect payment through
+              platform Buy Goods STK, then manage delivery from the order desk.
             </p>
           </div>
           <Link
@@ -252,6 +308,35 @@ function SuperAdminDeviceShop() {
               </span>
             )}
           </Button>
+          <Button
+            size="sm"
+            variant={section === "rfqs" ? "default" : "ghost"}
+            onClick={() => {
+              setSection("rfqs");
+              setForm(null);
+            }}
+          >
+            <FileText className="mr-2 h-4 w-4" />
+            Quotations
+            {(data?.rfqs.filter((rfq) =>
+              ["submitted", "under_review", "supplier_sourcing", "quotation_prepared"].includes(
+                rfq.status,
+              ),
+            ).length ?? 0) > 0 && (
+              <span className="ml-2 rounded-full bg-background/20 px-1.5 text-xs">
+                {
+                  data?.rfqs.filter((rfq) =>
+                    [
+                      "submitted",
+                      "under_review",
+                      "supplier_sourcing",
+                      "quotation_prepared",
+                    ].includes(rfq.status),
+                  ).length
+                }
+              </span>
+            )}
+          </Button>
         </div>
         {section === "catalog" && (
           <Button onClick={() => startEditing()}>
@@ -285,7 +370,7 @@ function SuperAdminDeviceShop() {
                 <div>
                   <h2 className="font-semibold">{form.id ? "Edit product" : "Add a product"}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Changes are reflected in the tenant storefront immediately.
+                    Changes are reflected in the public marketplace and tenant shop.
                   </p>
                 </div>
                 <Button
@@ -401,7 +486,7 @@ function SuperAdminDeviceShop() {
               <Package className="mx-auto h-8 w-8 text-muted-foreground" />
               <h2 className="mt-3 font-semibold">Your catalogue starts here</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Add your first product to make it available to tenant admins.
+                Add your first product to make it available to customers and tenant admins.
               </p>
             </div>
           ) : (
@@ -416,7 +501,7 @@ function SuperAdminDeviceShop() {
             </div>
           )}
         </div>
-      ) : (
+      ) : section === "orders" ? (
         <div className="space-y-4">
           {(data?.orders ?? []).length === 0 ? (
             <div className="rounded-2xl border border-dashed p-10 text-center">
@@ -451,11 +536,26 @@ function SuperAdminDeviceShop() {
                     }))
                   }
                   busy={updateOrder.isPending || postOrderEvent.isPending}
+                  onConfirmAvailability={() => confirmAvailability.mutate(order.id)}
+                  onRetryPayment={() => retryPayment.mutate(order.id)}
+                  paymentBusy={
+                    (confirmAvailability.isPending && confirmAvailability.variables === order.id) ||
+                    (retryPayment.isPending && retryPayment.variables === order.id)
+                  }
                   onStatus={(status) => {
                     if (
                       status === "paid" &&
                       !window.confirm(
                         "Confirm payment received and mark this order paid? Use this only after checking the payment.",
+                      )
+                    ) {
+                      return;
+                    }
+                    if (
+                      status === "cancelled" &&
+                      order.status === "awaiting_supplier" &&
+                      !window.confirm(
+                        "Cancel this accepted quote order? No customer payment has been requested yet.",
                       )
                     ) {
                       return;
@@ -483,6 +583,41 @@ function SuperAdminDeviceShop() {
                 />
               );
             })
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {(data?.rfqs ?? []).length === 0 ? (
+            <div className="rounded-2xl border border-dashed p-10 text-center">
+              <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
+              <h2 className="mt-3 font-semibold">No quotation requests yet</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Customer requests and attached bills of quantities will appear here.
+              </p>
+            </div>
+          ) : (
+            (data?.rfqs ?? []).map((rfq) => (
+              <RfqManagerCard
+                key={rfq.id}
+                rfq={rfq}
+                products={data?.products ?? []}
+                orders={data?.orders ?? []}
+                onSave={(input) => saveRfq.mutate(input)}
+                busy={saveRfq.isPending && saveRfq.variables?.rfqId === rfq.id}
+                onDownloadFile={() => void downloadRfqFile(rfq.id)}
+                onConfirmAvailability={() => {
+                  if (rfq.accepted_order_id) confirmAvailability.mutate(rfq.accepted_order_id);
+                }}
+                onRetryPayment={() => {
+                  if (rfq.accepted_order_id) retryPayment.mutate(rfq.accepted_order_id);
+                }}
+                orderBusy={
+                  (confirmAvailability.isPending &&
+                    confirmAvailability.variables === rfq.accepted_order_id) ||
+                  (retryPayment.isPending && retryPayment.variables === rfq.accepted_order_id)
+                }
+              />
+            ))
           )}
         </div>
       )}
@@ -670,6 +805,441 @@ function ShopProductImageField({
   );
 }
 
+type RfqInput = Parameters<typeof saveSuperAdminDeviceShopRfq>[0]["data"];
+type RfqDraftItem = {
+  productId: string;
+  sku: string;
+  description: string;
+  quantity: string;
+  unitPriceKes: string;
+  taxKes: string;
+};
+
+function RfqManagerCard({
+  rfq,
+  products,
+  orders,
+  onSave,
+  busy,
+  onDownloadFile,
+  onConfirmAvailability,
+  onRetryPayment,
+  orderBusy,
+}: {
+  rfq: Rfq;
+  products: Product[];
+  orders: Order[];
+  onSave: (input: RfqInput) => void;
+  busy: boolean;
+  onDownloadFile: () => void;
+  onConfirmAvailability: () => void;
+  onRetryPayment: () => void;
+  orderBusy: boolean;
+}) {
+  const [adminNote, setAdminNote] = useState(rfq.admin_note);
+  const [quoteTerms, setQuoteTerms] = useState(rfq.quote_terms);
+  const [quoteValidUntil, setQuoteValidUntil] = useState(rfq.quote_valid_until ?? "");
+  const [quoteShippingKes, setQuoteShippingKes] = useState(String(rfq.quote_shipping_kes));
+  const [quoteItems, setQuoteItems] = useState<RfqDraftItem[]>(
+    rfq.quote_items.map((item) => ({
+      productId: item.product_id ?? "",
+      sku: item.sku,
+      description: item.description,
+      quantity: String(item.quantity),
+      unitPriceKes: String(item.unit_price_kes),
+      taxKes: String(item.tax_kes),
+    })),
+  );
+  const order = orders.find((candidate) => candidate.id === rfq.accepted_order_id);
+  const totalKes =
+    quoteItems.reduce(
+      (total, item) =>
+        total +
+        Number(item.quantity || 0) * Number(item.unitPriceKes || 0) +
+        Number(item.taxKes || 0),
+      0,
+    ) + Number(quoteShippingKes || 0);
+
+  const updateQuoteItem = (index: number, patch: Partial<RfqDraftItem>) =>
+    setQuoteItems((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+    );
+  const save = (status: RfqInput["status"]) => {
+    onSave({
+      rfqId: rfq.id,
+      status,
+      adminNote,
+      quoteTerms,
+      quoteValidUntil: quoteValidUntil || null,
+      quoteShippingKes: Number(quoteShippingKes || 0),
+      quoteItems: quoteItems.map((item) => ({
+        productId: item.productId || null,
+        sku: item.sku,
+        description: item.description,
+        quantity: Number(item.quantity),
+        unitPriceKes: Number(item.unitPriceKes),
+        taxKes: Number(item.taxKes || 0),
+      })),
+    });
+  };
+  const mayEditQuote = [
+    "submitted",
+    "under_review",
+    "supplier_sourcing",
+    "quotation_prepared",
+    "sent_to_customer",
+  ].includes(rfq.status);
+
+  return (
+    <article className="rounded-2xl border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold">{rfq.rfq_number}</h3>
+            <Badge variant={rfq.status === "sent_to_customer" ? "default" : "secondary"}>
+              {rfq.status.replaceAll("_", " ")}
+            </Badge>
+            {rfq.company_name && <Badge variant="outline">{rfq.company_name}</Badge>}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Received {new Date(rfq.created_at).toLocaleString()}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="font-semibold">{money(rfq.quote_total_kes)}</p>
+          <p className="text-xs text-muted-foreground">Current quotation total</p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+        <section className="space-y-3 rounded-xl border bg-muted/15 p-3 text-sm">
+          <div>
+            <p className="font-medium">Customer</p>
+            <p className="mt-1">{rfq.contact_name}</p>
+            <p className="text-muted-foreground">
+              {rfq.email} · {rfq.phone}
+            </p>
+          </div>
+          {(rfq.shipping_town || rfq.shipping_county || rfq.delivery_address) && (
+            <div>
+              <p className="font-medium">Delivery details</p>
+              <p className="text-muted-foreground">
+                {[rfq.delivery_address, rfq.shipping_town, rfq.shipping_county]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+              {rfq.delivery_note && (
+                <p className="text-muted-foreground">Note: {rfq.delivery_note}</p>
+              )}
+            </div>
+          )}
+          <div>
+            <p className="font-medium">Project summary</p>
+            <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{rfq.project_summary}</p>
+          </div>
+          {rfq.boq_storage_path && (
+            <Button type="button" size="sm" variant="outline" onClick={onDownloadFile}>
+              <ArrowUpRight className="mr-2 h-4 w-4" />
+              Open attached BOQ
+            </Button>
+          )}
+          <div>
+            <p className="font-medium">Requested items</p>
+            <ul className="mt-1 space-y-1">
+              {rfq.requested_items.map((item) => (
+                <li key={item.id} className="text-muted-foreground">
+                  {item.quantity} × {item.requested_description}
+                </li>
+              ))}
+              {rfq.requested_items.length === 0 && (
+                <li className="text-muted-foreground">Items are listed in the attached BOQ.</li>
+              )}
+            </ul>
+          </div>
+          {rfq.events.length > 0 && (
+            <div>
+              <p className="font-medium">Activity</p>
+              <ol className="mt-1 space-y-1.5">
+                {rfq.events.map((event) => (
+                  <li key={event.id} className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{event.title}</span>
+                    {event.detail && <> · {event.detail}</>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          {mayEditQuote ? (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="font-medium">Prepare quotation</h4>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setQuoteItems((current) => [
+                      ...current,
+                      {
+                        productId: "",
+                        sku: "",
+                        description: "",
+                        quantity: "1",
+                        unitPriceKes: "",
+                        taxKes: "0",
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="mr-1 h-4 w-4" />
+                  Add line
+                </Button>
+              </div>
+              {quoteItems.map((item, index) => (
+                <div key={`${rfq.id}-quote-${index}`} className="rounded-xl border p-3">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <select
+                      aria-label="Catalogue product"
+                      className="flex h-10 w-full rounded-lg border border-input bg-card px-3 text-sm sm:col-span-2"
+                      value={item.productId}
+                      onChange={(event) => {
+                        const product = products.find(
+                          (candidate) => candidate.id === event.target.value,
+                        );
+                        updateQuoteItem(index, {
+                          productId: product?.id ?? "",
+                          sku: product?.sku ?? "",
+                          description: product?.name ?? item.description,
+                          unitPriceKes: product ? String(product.price_kes) : item.unitPriceKes,
+                        });
+                      }}
+                    >
+                      <option value="">Manual / supplier item</option>
+                      {products
+                        .filter((product) => product.active)
+                        .map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name} · {product.sku}
+                          </option>
+                        ))}
+                    </select>
+                    <Input
+                      required
+                      aria-label="Quoted item description"
+                      placeholder="Description"
+                      value={item.description}
+                      onChange={(event) =>
+                        updateQuoteItem(index, { description: event.target.value })
+                      }
+                    />
+                    <Input
+                      aria-label="SKU"
+                      placeholder="SKU"
+                      value={item.sku}
+                      onChange={(event) => updateQuoteItem(index, { sku: event.target.value })}
+                    />
+                    <Input
+                      required
+                      aria-label="Quantity"
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={item.quantity}
+                      onChange={(event) => updateQuoteItem(index, { quantity: event.target.value })}
+                    />
+                    <Input
+                      required
+                      aria-label="Unit price in KES"
+                      type="number"
+                      min={1}
+                      max={1000000}
+                      value={item.unitPriceKes}
+                      onChange={(event) =>
+                        updateQuoteItem(index, { unitPriceKes: event.target.value })
+                      }
+                    />
+                    <Input
+                      aria-label="Tax in KES"
+                      type="number"
+                      min={0}
+                      value={item.taxKes}
+                      onChange={(event) => updateQuoteItem(index, { taxKes: event.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Remove quotation line ${index + 1}`}
+                      onClick={() =>
+                        setQuoteItems((current) => current.filter((_, i) => i !== index))
+                      }
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="space-y-1 text-sm">
+                  <span className="font-medium">Shipping (KES)</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={2_000_000_000}
+                    value={quoteShippingKes}
+                    onChange={(event) => setQuoteShippingKes(event.target.value)}
+                  />
+                </label>
+                <label className="space-y-1 text-sm">
+                  <span className="font-medium">Valid until</span>
+                  <Input
+                    type="date"
+                    value={quoteValidUntil}
+                    onChange={(event) => setQuoteValidUntil(event.target.value)}
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium">Quote terms (required to send)</span>
+                <Textarea
+                  rows={2}
+                  maxLength={3000}
+                  value={quoteTerms}
+                  onChange={(event) => setQuoteTerms(event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
+                <span className="font-medium">Internal note</span>
+                <Textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={adminNote}
+                  onChange={(event) => setAdminNote(event.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                <p className="text-sm font-semibold">Estimated total: {money(totalKes)}</p>
+                <div className="flex flex-wrap gap-2">
+                  {rfq.status === "submitted" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => save("under_review")}
+                    >
+                      Start review
+                    </Button>
+                  )}
+                  {["under_review", "supplier_sourcing"].includes(rfq.status) && (
+                    <>
+                      {rfq.status === "under_review" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => save("supplier_sourcing")}
+                        >
+                          Source items
+                        </Button>
+                      )}
+                      <Button size="sm" disabled={busy} onClick={() => save("quotation_prepared")}>
+                        Prepare quote
+                      </Button>
+                    </>
+                  )}
+                  {["quotation_prepared", "sent_to_customer"].includes(rfq.status) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => save(rfq.status as RfqInput["status"])}
+                    >
+                      {rfq.status === "sent_to_customer" ? "Save & resend" : "Save draft"}
+                    </Button>
+                  )}
+                  {rfq.status === "quotation_prepared" && (
+                    <Button size="sm" disabled={busy} onClick={() => save("sent_to_customer")}>
+                      Send to customer
+                    </Button>
+                  )}
+                  {!["sent_to_customer"].includes(rfq.status) && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={() => save("rejected")}
+                    >
+                      Decline
+                    </Button>
+                  )}
+                  {busy && <LoaderCircle className="h-4 w-4 animate-spin self-center" />}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border p-4">
+              <h4 className="font-medium">Quotation summary</h4>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Valid until {rfq.quote_valid_until ?? "—"} · Shipping{" "}
+                {money(rfq.quote_shipping_kes)} · Tax {money(rfq.quote_tax_kes)}
+              </p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {rfq.quote_items.map((item) => (
+                  <li key={item.id} className="flex justify-between gap-3">
+                    <span>
+                      {item.quantity} × {item.description}
+                    </span>
+                    <span className="shrink-0">{money(item.line_total_kes + item.tax_kes)}</span>
+                  </li>
+                ))}
+              </ul>
+              {rfq.quote_terms && (
+                <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">
+                  {rfq.quote_terms}
+                </p>
+              )}
+              {order && (
+                <div className="mt-4 border-t pt-3">
+                  <p className="text-sm">
+                    Order <strong>{order.order_number}</strong> ·{" "}
+                    {STATUS_LABELS[order.status] ?? order.status}
+                  </p>
+                  {order.status === "awaiting_supplier" && (
+                    <Button
+                      className="mt-3"
+                      size="sm"
+                      disabled={orderBusy}
+                      onClick={onConfirmAvailability}
+                    >
+                      {orderBusy && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+                      Confirm availability & request payment
+                    </Button>
+                  )}
+                  {order.status === "pending_payment" && order.payment_status !== "completed" && (
+                    <Button
+                      className="mt-3"
+                      size="sm"
+                      variant="outline"
+                      disabled={orderBusy}
+                      onClick={onRetryPayment}
+                    >
+                      {orderBusy && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+                      Retry payment prompt
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </article>
+  );
+}
+
 function ProductCard({ product, onEdit }: { product: Product; onEdit: () => void }) {
   return (
     <article className="flex flex-col rounded-2xl border bg-card p-4 transition hover:border-primary/30 hover:shadow-sm">
@@ -718,6 +1288,9 @@ function OrderManagerCard({
   onDraftChange,
   onStatus,
   onPostUpdate,
+  onConfirmAvailability,
+  onRetryPayment,
+  paymentBusy,
   busy,
 }: {
   order: Order;
@@ -725,6 +1298,9 @@ function OrderManagerCard({
   onDraftChange: (patch: Partial<OrderShippingDraft>) => void;
   onStatus: (status: "paid" | "processing" | "shipped" | "delivered" | "cancelled") => void;
   onPostUpdate: () => void;
+  onConfirmAvailability: () => void;
+  onRetryPayment: () => void;
+  paymentBusy: boolean;
   busy: boolean;
 }) {
   const actions: {
@@ -733,7 +1309,7 @@ function OrderManagerCard({
     icon: typeof Check;
     variant?: "default" | "outline" | "destructive";
   }[] =
-    order.status === "pending_payment"
+    order.status === "pending_payment" || order.status === "awaiting_supplier"
       ? [{ status: "cancelled", label: "Cancel order", icon: X, variant: "outline" }]
       : order.status === "payment_review"
         ? [
@@ -840,6 +1416,30 @@ function OrderManagerCard({
           events={order.events}
         />
       </div>
+
+      {order.status === "awaiting_supplier" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="text-sm">
+            This accepted quote includes items requiring supplier confirmation. Confirm availability
+            before requesting payment.
+          </p>
+          <Button size="sm" disabled={paymentBusy} onClick={onConfirmAvailability}>
+            {paymentBusy && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+            Confirm availability & request payment
+          </Button>
+        </div>
+      )}
+      {order.status === "pending_payment" && order.payment_status !== "completed" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-3">
+          <p className="text-sm text-muted-foreground">
+            Re-send the payment prompt if the previous M-Pesa request expired or failed.
+          </p>
+          <Button size="sm" variant="outline" disabled={paymentBusy} onClick={onRetryPayment}>
+            {paymentBusy && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+            Retry payment prompt
+          </Button>
+        </div>
+      )}
 
       {canEditLogistics && (
         <div className="mt-4 space-y-3 rounded-xl border bg-muted/20 p-3">

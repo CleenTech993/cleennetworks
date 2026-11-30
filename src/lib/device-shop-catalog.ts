@@ -80,6 +80,7 @@ export const SHOP_ORDER_STATUS_LABELS: Record<string, string> = {
   payment_review: "Payment review",
   paid: "Paid",
   processing: "Preparing",
+  awaiting_supplier: "Awaiting supplier",
   shipped: "Shipped",
   delivered: "Delivered",
   cancelled: "Cancelled",
