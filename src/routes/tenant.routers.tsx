@@ -450,9 +450,13 @@ function RoutersPage() {
           description="Add a root MikroTik router and run its setup command. Downstream routers and access points connected on its chain are detected by MAC and added automatically."
         />
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Filter devices"
+            >
               {(
                 [
                   { id: "all", label: `All (${routers.length})` },
@@ -474,7 +478,7 @@ function RoutersPage() {
                   key={tab.id}
                   size="sm"
                   variant={roleFilter === tab.id ? "default" : "outline"}
-                  className="h-8 text-xs"
+                  className="h-9 rounded-lg px-3 text-xs"
                   onClick={() => setRoleFilter(tab.id)}
                 >
                   {tab.label}
@@ -483,13 +487,13 @@ function RoutersPage() {
             </div>
             <Link
               to="/tenant/noc"
-              className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
+              className="inline-flex items-center gap-2 self-start rounded-lg px-2 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/5 sm:self-auto"
             >
-              <GitBranch className="h-3.5 w-3.5" /> View chain topology in NOC
+              <GitBranch className="h-4 w-4" /> View network topology
             </Link>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {filteredRouters.map((r) => {
               const live = isRouterLive(r);
               const score = healthScore(r);
@@ -507,13 +511,13 @@ function RoutersPage() {
               return (
                 <div
                   key={r.id}
-                  className="group rounded-xl border bg-card p-4 transition-all hover:border-border/80 hover:shadow-xs"
+                  className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:border-primary/25 hover:shadow-md sm:p-5"
                 >
                   {/* Header row: Status, Identity & Quick Actions */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-col gap-4 border-b border-border/50 pb-4 xl:flex-row xl:items-center xl:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
                       <div
-                        className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-lg border ${
+                        className={`relative mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${
                           live
                             ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                             : "bg-muted text-muted-foreground border-border/50"
@@ -526,12 +530,12 @@ function RoutersPage() {
                           }`}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to="/tenant/routers/$id"
                             params={{ id: r.id }}
-                            className="font-semibold text-base hover:text-primary transition-colors flex items-center gap-1.5"
+                            className="max-w-full truncate text-base font-semibold tracking-tight transition-colors hover:text-primary sm:text-lg"
                           >
                             {r.name}
                           </Link>
@@ -551,14 +555,38 @@ function RoutersPage() {
                           {r.auto_discovered && (
                             <Badge
                               variant="outline"
-                              className="text-[11px] gap-1 border-sky-500/30 text-sky-600 dark:text-sky-400"
+                              className="gap-1 border-sky-500/30 text-[11px] text-sky-600 dark:text-sky-400"
                             >
                               <Sparkles className="h-2.5 w-2.5" /> Auto-detected
                             </Badge>
                           )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <p className="min-w-0 text-sm text-muted-foreground">
+                            {vendorLabel(r.vendor)} ·{" "}
+                            {r.device_family ?? r.board_name ?? r.model ?? "Model pending"}
+                            {r.firmware_version && ` · ${r.firmware_version}`}
+                            {r.architecture && ` · ${r.architecture}`}
+                          </p>
+                          {parent && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                              <GitBranch className="h-3 w-3 text-primary" />
+                              Chained to{" "}
+                              <strong className="font-medium text-foreground">{parent.name}</strong>
+                              {r.uplink_interface ? ` (${r.uplink_interface})` : ""}
+                            </span>
+                          )}
+                          {!parent && childCount > 0 && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                              <GitBranch className="h-3 w-3 text-primary" />
+                              Root · {childCount} chained
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Badge
                             variant="outline"
-                            className="text-[11px] gap-1 font-mono"
+                            className="gap-1 font-mono text-[11px]"
                             title={
                               r.management_method === "chain_neighbor"
                                 ? "Approximate client MACs visible on the upstream bridge; clients behind NAT are not visible."
@@ -582,63 +610,42 @@ function RoutersPage() {
                               Health {score}%
                             </Badge>
                           )}
-                          <Badge variant="outline" className="capitalize">
+                          <Badge variant="outline" className="capitalize text-[11px]">
                             {managementLabel(r)}
                           </Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5">
-                          <span>
-                            {vendorLabel(r.vendor)} ·{" "}
-                            {r.device_family ?? r.board_name ?? r.model ?? "model pending"}
-                            {r.firmware_version && ` · ${r.firmware_version}`}
-                            {r.architecture && ` · ${r.architecture}`}
-                          </span>
-                          {parent && (
-                            <span className="inline-flex items-center gap-1 text-foreground/80">
-                              · <GitBranch className="h-3 w-3 text-primary" />
-                              Chained to <strong>{parent.name}</strong>
-                              {r.uplink_interface ? ` (${r.uplink_interface})` : ""}
-                            </span>
-                          )}
-                          {!parent && childCount > 0 && (
-                            <span className="inline-flex items-center gap-1 text-foreground/80">
-                              · <GitBranch className="h-3 w-3 text-primary" />
-                              Root ({childCount} chained)
-                            </span>
-                          )}
-                        </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <div className="flex flex-wrap items-center gap-2 xl:max-w-[44%] xl:justify-end">
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-8 gap-1 text-xs"
+                        className="h-9 gap-1.5 rounded-lg text-xs"
                         onClick={() => setEditing(r)}
                       >
-                        <Pencil className="h-3 w-3" /> Chain / Edit
+                        <Pencil className="h-3.5 w-3.5" /> Edit topology
                       </Button>
-                      <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                      <Button asChild size="sm" className="h-9 gap-1.5 rounded-lg text-xs">
                         <Link to="/tenant/routers/$id" params={{ id: r.id }}>
-                          <Activity className="h-3.5 w-3.5 text-primary" /> View Details
+                          <Activity className="h-3.5 w-3.5" /> View details
                         </Link>
                       </Button>
                       {r.vendor === "mikrotik" ? (
                         <Button
                           size="sm"
-                          variant="ghost"
-                          className="h-8 text-xs"
+                          variant="outline"
+                          className="h-9 rounded-lg text-xs"
                           onClick={() => setShowCmd((s) => ({ ...s, [r.id]: !s[r.id] }))}
                         >
-                          Setup
+                          {showCmd[r.id] ? "Hide setup" : "Setup"}
                         </Button>
                       ) : r.vendor === "tp_link_omada" ? (
                         <>
                           <Button
                             size="sm"
-                            variant="ghost"
-                            className="h-8 text-xs"
+                            variant="outline"
+                            className="h-9 rounded-lg text-xs"
                             onClick={() =>
                               setShowOmadaPortal((current) => ({
                                 ...current,
@@ -650,8 +657,8 @@ function RoutersPage() {
                           </Button>
                           <Button
                             size="sm"
-                            variant="ghost"
-                            className="h-8 text-xs"
+                            variant="outline"
+                            className="h-9 rounded-lg text-xs"
                             onClick={() =>
                               setShowOmadaController((current) => ({
                                 ...current,
@@ -670,7 +677,7 @@ function RoutersPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                        className="h-9 w-9 rounded-lg p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         aria-label="Delete router"
                         onClick={() => {
                           if (confirm(`Delete router "${r.name}"? Its history will be removed.`))
@@ -738,16 +745,16 @@ function RoutersPage() {
                   )}
 
                   {/* Professional Network & IP Address Ribbon */}
-                  <div className="my-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                  <div className="my-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
                     {/* WAN IP Card */}
-                    <div className="flex items-center justify-between rounded-lg bg-muted/50 border border-border/60 px-3 py-2">
+                    <div className="flex min-h-16 items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
                       <div className="flex items-center gap-2 min-w-0">
                         <Globe className="h-4 w-4 text-primary shrink-0" />
                         <div className="min-w-0">
                           <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
                             WAN IP
                           </p>
-                          <p className="font-mono font-medium text-foreground truncate">
+                          <p className="truncate font-mono text-sm font-medium text-foreground">
                             {primaryIp ?? "Pending IP"}
                           </p>
                         </div>
@@ -768,14 +775,14 @@ function RoutersPage() {
                     </div>
 
                     {/* LAN Gateway IP Card */}
-                    <div className="flex items-center justify-between rounded-lg bg-muted/50 border border-border/60 px-3 py-2">
+                    <div className="flex min-h-16 items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
                       <div className="flex items-center gap-2 min-w-0">
                         <Wifi className="h-4 w-4 text-emerald-500 shrink-0" />
                         <div className="min-w-0">
                           <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
                             LAN Gateway
                           </p>
-                          <p className="font-mono font-medium text-foreground truncate">
+                          <p className="truncate font-mono text-sm font-medium text-foreground">
                             {r.lan_ip ?? "10.5.50.1"}
                           </p>
                         </div>
@@ -794,18 +801,18 @@ function RoutersPage() {
                     </div>
 
                     {/* CPU Load Metric */}
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/50 border border-border/60 px-3 py-2">
+                    <div className="flex min-h-16 items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
                       <Cpu className="h-4 w-4 text-amber-500 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between">
                           <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
                             CPU Load
                           </p>
-                          <span className="font-medium font-mono text-[11px]">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                             {r.cpu_load ?? r.cpu_usage ?? "—"}%
                           </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted mt-1 overflow-hidden">
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
                             className={`h-full rounded-full transition-all ${
                               (r.cpu_load ?? r.cpu_usage ?? 0) > 80
@@ -821,18 +828,18 @@ function RoutersPage() {
                     </div>
 
                     {/* RAM Usage Metric */}
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/50 border border-border/60 px-3 py-2">
+                    <div className="flex min-h-16 items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
                       <HardDrive className="h-4 w-4 text-sky-500 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between">
                           <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
                             RAM Usage
                           </p>
-                          <span className="font-medium font-mono text-[11px]">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                             {ramPct != null ? `${ramPct}%` : "—"}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted mt-1 overflow-hidden">
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
                             className={`h-full rounded-full transition-all ${
                               (ramPct ?? 0) > 85
@@ -849,8 +856,8 @@ function RoutersPage() {
                   </div>
 
                   {/* Bottom telemetry strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-muted-foreground border-t border-border/30">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-col gap-3 border-t border-border/50 pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <span>
                         Uptime:{" "}
                         <strong className="text-foreground font-mono">
@@ -867,7 +874,7 @@ function RoutersPage() {
                         <span className="hidden md:inline font-mono">MAC: {r.mac_address}</span>
                       )}
                     </div>
-                    <div>
+                    <div className="flex items-center gap-1">
                       Last heartbeat:{" "}
                       <span className="text-foreground font-medium">
                         {(r.last_heartbeat_at ?? r.last_seen_at)
