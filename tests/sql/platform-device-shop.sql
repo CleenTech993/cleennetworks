@@ -11,13 +11,16 @@ BEGIN
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_products'::regclass)
      OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_orders'::regclass)
      OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_order_items'::regclass)
-     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_stk_payments'::regclass) THEN
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_stk_payments'::regclass)
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.platform_shop_order_events'::regclass) THEN
     RAISE EXCEPTION 'platform shop tables must have RLS enabled';
   END IF;
   IF NOT has_table_privilege('authenticated', 'public.platform_shop_products', 'SELECT')
      OR has_table_privilege('authenticated', 'public.platform_shop_products', 'INSERT')
      OR has_table_privilege('authenticated', 'public.platform_shop_orders', 'INSERT')
      OR has_table_privilege('authenticated', 'public.platform_shop_order_items', 'INSERT')
+     OR NOT has_table_privilege('authenticated', 'public.platform_shop_order_events', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.platform_shop_order_events', 'INSERT')
      OR has_table_privilege('authenticated', 'public.platform_shop_stk_payments', 'SELECT')
      OR NOT has_table_privilege('service_role', 'public.platform_shop_stk_payments', 'SELECT') THEN
     RAISE EXCEPTION 'platform shop table permissions are incorrect';
@@ -48,7 +51,12 @@ BEGIN
   IF v_total <> 2500
      OR (SELECT stock_reserved FROM public.platform_shop_products WHERE id = v_product) <> 2
      OR (SELECT product_name FROM public.platform_shop_order_items WHERE order_id = v_order)
-        <> 'Shop Test Router' THEN
+        <> 'Shop Test Router'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.platform_shop_order_events
+       WHERE order_id = v_order AND status = 'pending_payment' AND title = 'Order placed'
+     )
+     OR (SELECT delivery_method FROM public.platform_shop_orders WHERE id = v_order) <> 'courier' THEN
     RAISE EXCEPTION 'placing an order did not snapshot products and reserve stock';
   END IF;
   BEGIN
@@ -74,7 +82,11 @@ BEGIN
   );
   IF v_status <> 'matched'
      OR (SELECT status FROM public.platform_shop_orders WHERE id = v_order) <> 'paid'
-     OR (SELECT payment_receipt FROM public.platform_shop_orders WHERE id = v_order) <> 'QABSHOPMATCH1' THEN
+     OR (SELECT payment_receipt FROM public.platform_shop_orders WHERE id = v_order) <> 'QABSHOPMATCH1'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.platform_shop_order_events
+       WHERE order_id = v_order AND status = 'paid' AND title = 'Payment confirmed'
+     ) THEN
     RAISE EXCEPTION 'successful shop STK payment did not settle the order';
   END IF;
   IF public.record_platform_shop_stk_transaction(
@@ -84,10 +96,31 @@ BEGIN
   END IF;
 
   UPDATE public.platform_shop_orders SET status = 'processing' WHERE id = v_order;
+  UPDATE public.platform_shop_orders
+  SET courier_name = 'Test Courier',
+      tracking_reference = 'TRACK-123',
+      estimated_delivery_at = v_now + interval '2 days'
+  WHERE id = v_order;
   UPDATE public.platform_shop_orders SET status = 'shipped' WHERE id = v_order;
   IF (SELECT stock_on_hand FROM public.platform_shop_products WHERE id = v_product) <> 3
-     OR (SELECT stock_reserved FROM public.platform_shop_products WHERE id = v_product) <> 0 THEN
+     OR (SELECT stock_reserved FROM public.platform_shop_products WHERE id = v_product) <> 0
+     OR (SELECT shipped_at FROM public.platform_shop_orders WHERE id = v_order) IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM public.platform_shop_order_events
+       WHERE order_id = v_order
+         AND status = 'shipped'
+         AND detail LIKE '%Test Courier%'
+         AND detail LIKE '%TRACK-123%'
+     ) THEN
     RAISE EXCEPTION 'shipping did not consume reserved stock exactly once';
+  END IF;
+  UPDATE public.platform_shop_orders SET status = 'delivered' WHERE id = v_order;
+  IF (SELECT delivered_at FROM public.platform_shop_orders WHERE id = v_order) IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM public.platform_shop_order_events
+       WHERE order_id = v_order AND status = 'delivered' AND title = 'Delivered'
+     ) THEN
+    RAISE EXCEPTION 'delivery confirmation did not record its timestamp and tracking event';
   END IF;
 
   SELECT place.order_id INTO v_order
@@ -100,7 +133,12 @@ BEGIN
   WHERE id = v_order;
   IF public.expire_platform_shop_orders(now() - interval '20 minutes') <> 1
      OR (SELECT status FROM public.platform_shop_orders WHERE id = v_order) <> 'cancelled'
-     OR (SELECT stock_reserved FROM public.platform_shop_products WHERE id = v_product) <> 0 THEN
+     OR (SELECT stock_reserved FROM public.platform_shop_products WHERE id = v_product) <> 0
+     OR (SELECT cancelled_at FROM public.platform_shop_orders WHERE id = v_order) IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM public.platform_shop_order_events
+       WHERE order_id = v_order AND status = 'cancelled' AND title = 'Order cancelled'
+     ) THEN
     RAISE EXCEPTION 'expired pending order did not cancel and release stock';
   END IF;
 

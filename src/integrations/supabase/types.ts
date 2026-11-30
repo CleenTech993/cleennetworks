@@ -12,6 +12,7 @@ type PlatformShopProductRow = {
   category: string;
   name: string;
   description: string;
+  image_url: string | null;
   price_kes: number;
   stock_on_hand: number;
   stock_reserved: number;
@@ -35,15 +36,24 @@ type PlatformShopOrderRow = {
   payment_receipt: string | null;
   contact_name: string;
   phone: string;
+  alternate_phone: string | null;
+  recipient_email: string | null;
+  delivery_method: string;
+  shipping_county: string;
+  shipping_town: string;
   delivery_address: string;
   delivery_note: string;
   admin_note: string;
+  courier_name: string | null;
   tracking_reference: string | null;
+  estimated_delivery_at: string | null;
   subtotal_kes: number;
   total_kes: number;
   paid_at: string | null;
+  processing_at: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
+  cancelled_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -57,6 +67,17 @@ type PlatformShopOrderInsert = Pick<
       "order_number" | "tenant_id" | "contact_name" | "phone" | "delivery_address"
     >
   >;
+type PlatformShopOrderEventRow = {
+  id: string;
+  order_id: string;
+  status: string;
+  title: string;
+  detail: string;
+  created_by: string | null;
+  created_at: string;
+};
+type PlatformShopOrderEventInsert = Pick<PlatformShopOrderEventRow, "order_id" | "status" | "title"> &
+  Partial<Omit<PlatformShopOrderEventRow, "order_id" | "status" | "title">>;
 type PlatformShopOrderItemRow = {
   id: string;
   order_id: string;
@@ -1263,6 +1284,10 @@ export type Database = {
       };
       platform_shop_products: PlatformShopTable<PlatformShopProductRow, PlatformShopProductInsert>;
       platform_shop_orders: PlatformShopTable<PlatformShopOrderRow, PlatformShopOrderInsert>;
+      platform_shop_order_events: PlatformShopTable<
+        PlatformShopOrderEventRow,
+        PlatformShopOrderEventInsert
+      >;
       platform_shop_order_items: PlatformShopTable<
         PlatformShopOrderItemRow,
         PlatformShopOrderItemInsert

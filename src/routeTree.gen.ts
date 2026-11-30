@@ -80,6 +80,7 @@ import { Route as ApiCronPlatformBillingRouteImport } from './routes/api/cron/pl
 import { Route as ApiCronVoucherInventoryRouteImport } from './routes/api/cron/voucher-inventory'
 import { Route as ApiPublicDomainRouteImport } from './routes/api/public/domain'
 import { Route as ApiPublicPortalImageRouteImport } from './routes/api/public/portal-image'
+import { Route as ApiPublicShopImageRouteImport } from './routes/api/public/shop-image'
 import { Route as ApiTenantApiKeysRouteImport } from './routes/api/tenant/api-keys'
 import { Route as ApiTenantNetworkDoctorRouteImport } from './routes/api/tenant/network-doctor'
 import { Route as TenantRoutersIdRouteImport } from './routes/tenant.routers.$id'
@@ -473,6 +474,11 @@ const ApiPublicPortalImageRoute = ApiPublicPortalImageRouteImport.update({
   path: '/api/public/portal-image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicShopImageRoute = ApiPublicShopImageRouteImport.update({
+  id: '/api/public/shop-image',
+  path: '/api/public/shop-image',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTenantApiKeysRoute = ApiTenantApiKeysRouteImport.update({
   id: '/api/tenant/api-keys',
   path: '/api/tenant/api-keys',
@@ -755,6 +761,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
+  '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
@@ -861,6 +868,7 @@ export interface FileRoutesByTo {
   '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
+  '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
@@ -971,6 +979,7 @@ export interface FileRoutesById {
   '/api/cron/voucher-inventory': typeof ApiCronVoucherInventoryRoute
   '/api/public/domain': typeof ApiPublicDomainRoute
   '/api/public/portal-image': typeof ApiPublicPortalImageRoute
+  '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
@@ -1082,6 +1091,7 @@ export interface FileRouteTypes {
     | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
+    | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
     | '/tenant/routers/$id'
@@ -1188,6 +1198,7 @@ export interface FileRouteTypes {
     | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
+    | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
     | '/tenant/routers/$id'
@@ -1297,6 +1308,7 @@ export interface FileRouteTypes {
     | '/api/cron/voucher-inventory'
     | '/api/public/domain'
     | '/api/public/portal-image'
+    | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
     | '/tenant/routers/$id'
@@ -1359,6 +1371,7 @@ export interface RootRouteChildren {
   ApiCronVoucherInventoryRoute: typeof ApiCronVoucherInventoryRoute
   ApiPublicDomainRoute: typeof ApiPublicDomainRoute
   ApiPublicPortalImageRoute: typeof ApiPublicPortalImageRoute
+  ApiPublicShopImageRoute: typeof ApiPublicShopImageRoute
   ApiTenantApiKeysRoute: typeof ApiTenantApiKeysRoute
   ApiTenantNetworkDoctorRoute: typeof ApiTenantNetworkDoctorRoute
   ApiPublicCustomerMessagesRoute: typeof ApiPublicCustomerMessagesRoute
@@ -1887,6 +1900,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPortalImageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/shop-image': {
+      id: '/api/public/shop-image'
+      path: '/api/public/shop-image'
+      fullPath: '/api/public/shop-image'
+      preLoaderRoute: typeof ApiPublicShopImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tenant/api-keys': {
       id: '/api/tenant/api-keys'
       path: '/api/tenant/api-keys'
@@ -2327,6 +2347,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronVoucherInventoryRoute: ApiCronVoucherInventoryRoute,
   ApiPublicDomainRoute: ApiPublicDomainRoute,
   ApiPublicPortalImageRoute: ApiPublicPortalImageRoute,
+  ApiPublicShopImageRoute: ApiPublicShopImageRoute,
   ApiTenantApiKeysRoute: ApiTenantApiKeysRoute,
   ApiTenantNetworkDoctorRoute: ApiTenantNetworkDoctorRoute,
   ApiPublicCustomerMessagesRoute: ApiPublicCustomerMessagesRoute,

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -7,14 +8,32 @@ import {
   BarChart3,
   Check,
   CreditCard,
+  MapPin,
+  Package,
   Radio,
   Router,
+  Search,
   Shield,
+  ShoppingBag,
   Wifi,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { ShopOrderTrackingTimeline, ShopProductThumbnail } from "@/components/shop-order-tracking";
 import { StatusDot } from "@/components/status-dot";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  formatShopKes,
+  SHOP_CATEGORY_LABELS,
+  SHOP_CATEGORY_ORDER,
+  SHOP_ORDER_STATUS_LABELS,
+} from "@/lib/device-shop-catalog";
+import {
+  getPublicDeviceShopCatalog,
+  trackPublicDeviceShopOrder,
+} from "@/lib/device-shop.functions";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -126,6 +145,48 @@ const features = [
 function Landing() {
   const navigate = useNavigate();
   const demoAppUrl = import.meta.env.VITE_DEMO_APP_URL?.trim();
+  const { session, roles, isSuperAdmin } = useAuth();
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [shopSearch, setShopSearch] = useState("");
+  const [trackingOrderNumber, setTrackingOrderNumber] = useState("");
+  const [trackingPhone, setTrackingPhone] = useState("");
+  const canOrderFromConsole = roles.includes("tenant_admin") || isSuperAdmin;
+
+  const {
+    data: shopData,
+    isLoading: loadingShop,
+    isError: shopError,
+    refetch: refetchShop,
+  } = useQuery({
+    queryKey: ["public-device-shop-catalog"],
+    queryFn: () => getPublicDeviceShopCatalog(),
+    staleTime: 60_000,
+  });
+
+  const products = useMemo(() => shopData?.products ?? [], [shopData?.products]);
+  const trackOrder = useMutation({
+    mutationFn: () =>
+      trackPublicDeviceShopOrder({
+        data: { orderNumber: trackingOrderNumber, phone: trackingPhone },
+      }),
+  });
+  const availableCategories = useMemo(
+    () =>
+      SHOP_CATEGORY_ORDER.filter((category) =>
+        products.some((product) => product.category === category),
+      ),
+    [products],
+  );
+  const filteredProducts = useMemo(() => {
+    const query = shopSearch.trim().toLowerCase();
+    return products.filter((product) => {
+      if (selectedCategory !== "all" && product.category !== selectedCategory) return false;
+      if (!query) return true;
+      return [product.name, product.sku, product.description].some((field) =>
+        field.toLowerCase().includes(query),
+      );
+    });
+  }, [products, selectedCategory, shopSearch]);
 
   useEffect(() => {
     let active = true;
@@ -169,6 +230,12 @@ function Landing() {
         >
           <a className="transition-colors hover:text-[#142b26]" href="#features">
             Platform
+          </a>
+          <a className="transition-colors hover:text-[#142b26]" href="#shop">
+            Shop
+          </a>
+          <a className="transition-colors hover:text-[#142b26]" href="#track-order">
+            Track order
           </a>
           <a className="transition-colors hover:text-[#142b26]" href="#how-it-works">
             How it works
@@ -410,6 +477,364 @@ function Landing() {
                   </div>
                 </article>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="shop" className="border-b border-[#e5e9e4] bg-[#f7f8f6]">
+          <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-24">
+            <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+                  EQUIPMENT SHOP
+                </p>
+                <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight text-[#142b26] sm:text-4xl">
+                  Hardware ready for your network.
+                </h2>
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68756f] sm:text-base">
+                  Browse routers, ONTs, access points and fiber essentials supplied by NetGrid.
+                  Check live availability here, then sign in to your tenant console to order with
+                  M-Pesa.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {canOrderFromConsole ? (
+                  <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
+                    <Link to="/tenant/shop">
+                      <ShoppingBag className="mr-2 h-4 w-4" />
+                      Open shop in console
+                    </Link>
+                  </Button>
+                ) : (
+                  <>
+                    <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
+                      <Link to="/login">
+                        <ShoppingBag className="mr-2 h-4 w-4" />
+                        Sign in to order
+                      </Link>
+                    </Button>
+                    {!session && (
+                      <Button
+                        asChild
+                        variant="outline"
+                        className="rounded-full border-[#cbd9d0] px-5 text-[#30433c]"
+                      >
+                        <Link to="/signup" search={{ demo: false }}>
+                          Create workspace
+                        </Link>
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {products.length > 0 && (
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  role="tablist"
+                  aria-label="Equipment categories"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory("all")}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      selectedCategory === "all"
+                        ? "bg-[#153c32] text-white"
+                        : "border border-[#dce4dd] bg-white text-[#485953] hover:border-[#b7cbbd] hover:text-[#142b26]"
+                    }`}
+                  >
+                    All ({products.length})
+                  </button>
+                  {availableCategories.map((category) => {
+                    const count = products.filter((item) => item.category === category).length;
+                    const active = selectedCategory === category;
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        onClick={() => setSelectedCategory(category)}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? "bg-[#153c32] text-white"
+                            : "border border-[#dce4dd] bg-white text-[#485953] hover:border-[#b7cbbd] hover:text-[#142b26]"
+                        }`}
+                      >
+                        {SHOP_CATEGORY_LABELS[category] ?? category} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="relative w-full sm:max-w-xs">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#74837d]" />
+                  <Input
+                    value={shopSearch}
+                    onChange={(event) => setShopSearch(event.target.value)}
+                    placeholder="Search routers, ONTs, SKU…"
+                    aria-label="Search equipment"
+                    className="h-9 rounded-full border-[#dce4dd] bg-white pl-9 text-sm text-[#142b26] placeholder:text-[#7a8983]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {shopError ? (
+              <div className="mt-8 rounded-2xl border border-[#e4e9e4] bg-white p-6 text-center">
+                <p className="text-sm font-semibold text-[#1a3028]">
+                  The equipment catalogue could not be loaded right now.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3 rounded-full border-[#cbd9d0]"
+                  onClick={() => void refetchShop()}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : loadingShop ? (
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[0, 1, 2].map((item) => (
+                  <div
+                    key={item}
+                    className="h-60 animate-pulse rounded-2xl border border-[#e4e9e4] bg-white/80"
+                  />
+                ))}
+              </div>
+            ) : products.length === 0 ? (
+              <div className="mt-8 rounded-2xl border border-dashed border-[#cdd9cf] bg-white/70 p-10 text-center">
+                <Package className="mx-auto h-8 w-8 text-[#54836a]" />
+                <h3 className="mt-3 font-display text-lg font-semibold text-[#1a3028]">
+                  Catalogue is being stocked
+                </h3>
+                <p className="mt-1 text-sm text-[#68756f]">
+                  Check back soon for available routers, ONTs and network hardware.
+                </p>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="mt-8 rounded-2xl border border-dashed border-[#cdd9cf] bg-white/70 p-10 text-center">
+                <p className="font-display text-base font-semibold text-[#1a3028]">
+                  No equipment matched your filter.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3 rounded-full border-[#cbd9d0]"
+                  onClick={() => {
+                    setSelectedCategory("all");
+                    setShopSearch("");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredProducts.map((product) => {
+                  const inStock = product.available_stock > 0;
+                  return (
+                    <article
+                      key={product.id}
+                      className="group flex min-h-60 flex-col rounded-2xl border border-[#e4e9e4] bg-[#fbfcfa] p-5 transition-all hover:-translate-y-1 hover:border-[#c5d9cb] hover:shadow-[0_18px_40px_-28px_rgba(23,66,47,0.35)]"
+                    >
+                      <div className="relative">
+                        <ShopProductThumbnail
+                          name={product.name}
+                          category={product.category}
+                          imageUrl={product.image_url}
+                          className="h-44 w-full"
+                        />
+                        <Badge
+                          variant="outline"
+                          className="absolute right-2.5 top-2.5 border-[#d7e3da] bg-white/95 text-[#355346]"
+                        >
+                          {SHOP_CATEGORY_LABELS[product.category] ?? "Equipment"}
+                        </Badge>
+                      </div>
+                      <div className="mt-4 flex-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7e78]">
+                          {product.sku}
+                        </p>
+                        <h3 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#1a3028]">
+                          {product.name}
+                        </h3>
+                        {product.description && (
+                          <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#68756f]">
+                            {product.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="mt-5 flex items-end justify-between gap-3 border-t border-[#e8ece8] pt-4">
+                        <div>
+                          <p className="font-display text-lg font-semibold text-[#142b26]">
+                            {formatShopKes(product.price_kes)}
+                          </p>
+                          <p
+                            className={`mt-0.5 text-xs font-medium ${
+                              inStock ? "text-[#397353]" : "text-[#8b5e54]"
+                            }`}
+                          >
+                            {inStock ? `${product.available_stock} in stock` : "Out of stock"}
+                          </p>
+                        </div>
+                        {!inStock ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled
+                            className="rounded-full border-[#dce4dd]"
+                          >
+                            Out of stock
+                          </Button>
+                        ) : canOrderFromConsole ? (
+                          <Button
+                            asChild
+                            size="sm"
+                            className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]"
+                          >
+                            <Link to="/tenant/shop" search={{ product: product.id }}>
+                              Order in console
+                              <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+                            </Link>
+                          </Button>
+                        ) : session ? (
+                          <span className="text-xs font-medium text-[#68756f]">
+                            Tenant admin required
+                          </span>
+                        ) : (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="rounded-full border-[#c5d9cb] bg-white px-4 text-[#153c32] hover:bg-[#e8f1e9]"
+                          >
+                            <Link to="/login">
+                              Sign in to buy
+                              <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section id="track-order" className="border-b border-[#e5e9e4] bg-white/75">
+          <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:px-12">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+                ORDER TRACKING
+              </p>
+              <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#142b26]">
+                Know where your equipment is.
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[#68756f]">
+                Enter the order number and M-Pesa phone used at checkout to view payment, courier
+                details, and the latest delivery updates.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#e4e9e4] bg-[#fbfcfa] p-5 sm:p-6">
+              <form
+                className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  trackOrder.mutate();
+                }}
+              >
+                <label className="space-y-1.5 text-sm">
+                  <span className="font-medium text-[#1a3028]">Order number</span>
+                  <Input
+                    required
+                    maxLength={40}
+                    value={trackingOrderNumber}
+                    onChange={(event) => setTrackingOrderNumber(event.target.value)}
+                    placeholder="DS-YYMMDD-XXXXXXXX"
+                    className="border-[#dce4dd] bg-white text-[#142b26]"
+                  />
+                </label>
+                <label className="space-y-1.5 text-sm">
+                  <span className="font-medium text-[#1a3028]">Checkout phone</span>
+                  <Input
+                    required
+                    type="tel"
+                    maxLength={30}
+                    value={trackingPhone}
+                    onChange={(event) => setTrackingPhone(event.target.value)}
+                    placeholder="07XX XXX XXX"
+                    className="border-[#dce4dd] bg-white text-[#142b26]"
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  disabled={trackOrder.isPending}
+                  className="bg-[#153c32] hover:bg-[#205747]"
+                >
+                  {trackOrder.isPending ? "Looking up…" : "Track order"}
+                </Button>
+              </form>
+
+              {trackOrder.error && (
+                <p role="alert" className="mt-3 text-sm text-destructive">
+                  {trackOrder.error.message}
+                </p>
+              )}
+              {trackOrder.data && (
+                <article className="mt-5 space-y-4 rounded-xl border border-[#e4e9e4] bg-white p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs uppercase tracking-wide text-[#68756f]">Order</p>
+                      <h3 className="mt-1 font-semibold text-[#142b26]">
+                        {trackOrder.data.order_number}
+                      </h3>
+                    </div>
+                    <Badge variant="secondary">
+                      {SHOP_ORDER_STATUS_LABELS[trackOrder.data.status] ?? trackOrder.data.status}
+                    </Badge>
+                  </div>
+                  <ShopOrderTrackingTimeline
+                    status={trackOrder.data.status}
+                    courierName={trackOrder.data.courier_name}
+                    trackingReference={trackOrder.data.tracking_reference}
+                    estimatedDeliveryAt={trackOrder.data.estimated_delivery_at}
+                    events={trackOrder.data.events}
+                  />
+                  <div className="flex items-start gap-2 text-sm text-[#52615d]">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#397353]" />
+                    <span>
+                      {[
+                        trackOrder.data.delivery_address,
+                        trackOrder.data.shipping_town,
+                        trackOrder.data.shipping_county,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </div>
+                  <div className="space-y-2 border-t pt-3">
+                    {trackOrder.data.items.map((item) => (
+                      <div key={item.id} className="flex justify-between gap-3 text-sm">
+                        <span className="text-[#68756f]">
+                          {item.quantity} × {item.product_name}
+                        </span>
+                        <span className="font-medium text-[#1a3028]">
+                          {formatShopKes(item.line_total_kes)}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-t pt-2 text-sm font-semibold text-[#142b26]">
+                      <span>Total</span>
+                      <span>{formatShopKes(trackOrder.data.total_kes)}</span>
+                    </div>
+                  </div>
+                </article>
+              )}
             </div>
           </div>
         </section>

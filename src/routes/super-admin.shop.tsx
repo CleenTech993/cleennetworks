@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowUpRight,
   Boxes,
   Check,
   CircleAlert,
   ClipboardList,
+  Link as LinkIcon,
   LoaderCircle,
   Package,
   Pencil,
@@ -14,17 +15,28 @@ import {
   RefreshCw,
   ShoppingBag,
   Truck,
+  UploadCloud,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard-shell";
+import { ShopOrderTrackingTimeline, ShopProductThumbnail } from "@/components/shop-order-tracking";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  formatShippingDestination,
+  formatShopKes,
+  SHOP_CATEGORY_LABELS,
+  SHOP_DELIVERY_METHODS,
+  SHOP_ORDER_STATUS_LABELS,
+} from "@/lib/device-shop-catalog";
+import {
+  addPlatformShopOrderEvent,
   getSuperAdminDeviceShop,
   savePlatformShopProduct,
   updatePlatformShopOrder,
+  uploadPlatformShopProductImage,
 } from "@/lib/device-shop.functions";
 import { toast } from "sonner";
 
@@ -39,6 +51,7 @@ type ProductFormState = {
   category: string;
   name: string;
   description: string;
+  imageUrl: string;
   priceKes: string;
   stockOnHand: string;
   active: boolean;
@@ -49,39 +62,38 @@ const EMPTY_FORM: ProductFormState = {
   category: "router",
   name: "",
   description: "",
+  imageUrl: "",
   priceKes: "",
   stockOnHand: "0",
   active: true,
 };
 const CATEGORY_LABELS: Record<string, string> = {
+  ...SHOP_CATEGORY_LABELS,
   router: "Router",
   ont: "ONT",
   access_point: "Wi-Fi access point",
   switch: "Network switch",
-  cable: "Fiber & tools",
-  other: "Other",
 };
-const STATUS_LABELS: Record<string, string> = {
-  pending_payment: "Awaiting payment",
-  payment_review: "Payment review",
-  paid: "Paid",
-  processing: "Processing",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
+const STATUS_LABELS = SHOP_ORDER_STATUS_LABELS;
+const DELIVERY_LABELS = Object.fromEntries(
+  SHOP_DELIVERY_METHODS.map((method) => [method.value, method.label]),
+);
+const money = formatShopKes;
+
+type OrderShippingDraft = {
+  courierName: string;
+  trackingReference: string;
+  estimatedDeliveryAt: string;
+  adminNote: string;
+  eventTitle: string;
+  eventDetail: string;
 };
-const money = (amount: number) =>
-  new Intl.NumberFormat("en-KE", {
-    style: "currency",
-    currency: "KES",
-    maximumFractionDigits: 0,
-  }).format(amount);
 
 function SuperAdminDeviceShop() {
   const queryClient = useQueryClient();
   const [section, setSection] = useState<"catalog" | "orders">("catalog");
   const [form, setForm] = useState<ProductFormState | null>(null);
-  const [trackingReferences, setTrackingReferences] = useState<Record<string, string>>({});
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, Partial<OrderShippingDraft>>>({});
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["super-admin-device-shop"],
     queryFn: () => getSuperAdminDeviceShop(),
@@ -97,6 +109,7 @@ function SuperAdminDeviceShop() {
             "router" | "ont" | "access_point" | "switch" | "cable" | "other",
           name: values.name,
           description: values.description,
+          imageUrl: values.imageUrl.trim() || null,
           priceKes: Number(values.priceKes),
           stockOnHand: Number(values.stockOnHand),
           active: values.active,
@@ -105,7 +118,10 @@ function SuperAdminDeviceShop() {
     onSuccess: async () => {
       toast.success("Product saved to the platform shop.");
       setForm(null);
-      await queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] }),
+        queryClient.invalidateQueries({ queryKey: ["public-device-shop-catalog"] }),
+      ]);
     },
     onError: (cause) =>
       toast.error(cause instanceof Error ? cause.message : "Could not save product."),
@@ -114,7 +130,10 @@ function SuperAdminDeviceShop() {
     mutationFn: (input: {
       orderId: string;
       status: "paid" | "processing" | "shipped" | "delivered" | "cancelled";
+      courierName?: string;
       trackingReference?: string;
+      estimatedDeliveryAt?: string;
+      adminNote?: string;
     }) => updatePlatformShopOrder({ data: input }),
     onSuccess: async () => {
       toast.success("Order status updated.");
@@ -122,6 +141,26 @@ function SuperAdminDeviceShop() {
     },
     onError: (cause) =>
       toast.error(cause instanceof Error ? cause.message : "Could not update order."),
+  });
+  const postOrderEvent = useMutation({
+    mutationFn: (input: {
+      orderId: string;
+      title: string;
+      detail: string;
+      courierName?: string;
+      trackingReference?: string;
+      estimatedDeliveryAt?: string;
+    }) => addPlatformShopOrderEvent({ data: input }),
+    onSuccess: async (_res, variables) => {
+      toast.success("Tracking update posted.");
+      setOrderDrafts((current) => ({
+        ...current,
+        [variables.orderId]: { ...current[variables.orderId], eventTitle: "", eventDetail: "" },
+      }));
+      await queryClient.invalidateQueries({ queryKey: ["super-admin-device-shop"] });
+    },
+    onError: (cause) =>
+      toast.error(cause instanceof Error ? cause.message : "Could not post tracking update."),
   });
 
   const startEditing = (product?: Product) => {
@@ -133,6 +172,7 @@ function SuperAdminDeviceShop() {
             category: product.category,
             name: product.name,
             description: product.description,
+            imageUrl: product.image_url ?? "",
             priceKes: String(product.price_kes),
             stockOnHand: String(product.stock_on_hand),
             active: product.active,
@@ -337,6 +377,12 @@ function SuperAdminDeviceShop() {
                     placeholder="Key specs, compatibility or what's included"
                   />
                 </label>
+                <div className="sm:col-span-2 xl:col-span-3">
+                  <ShopProductImageField
+                    value={form.imageUrl}
+                    onChange={(imageUrl) => setForm({ ...form, imageUrl })}
+                  />
+                </div>
               </div>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setForm(null)}>
@@ -381,35 +427,243 @@ function SuperAdminDeviceShop() {
               </p>
             </div>
           ) : (
-            (data?.orders ?? []).map((order) => (
-              <OrderManagerCard
-                key={order.id}
-                order={order}
-                trackingReference={trackingReferences[order.id] ?? ""}
-                onTrackingChange={(value) =>
-                  setTrackingReferences((current) => ({ ...current, [order.id]: value }))
-                }
-                busy={updateOrder.isPending}
-                onStatus={(status) => {
-                  if (
-                    status === "paid" &&
-                    !window.confirm(
-                      "Confirm payment received and mark this order paid? Use this only after checking the payment.",
-                    )
-                  ) {
-                    return;
+            (data?.orders ?? []).map((order) => {
+              const draft: OrderShippingDraft = {
+                courierName: orderDrafts[order.id]?.courierName ?? order.courier_name ?? "",
+                trackingReference:
+                  orderDrafts[order.id]?.trackingReference ?? order.tracking_reference ?? "",
+                estimatedDeliveryAt:
+                  orderDrafts[order.id]?.estimatedDeliveryAt ??
+                  (order.estimated_delivery_at ? order.estimated_delivery_at.slice(0, 10) : ""),
+                adminNote: orderDrafts[order.id]?.adminNote ?? order.admin_note ?? "",
+                eventTitle: orderDrafts[order.id]?.eventTitle ?? "",
+                eventDetail: orderDrafts[order.id]?.eventDetail ?? "",
+              };
+              return (
+                <OrderManagerCard
+                  key={order.id}
+                  order={order}
+                  draft={draft}
+                  onDraftChange={(patch) =>
+                    setOrderDrafts((current) => ({
+                      ...current,
+                      [order.id]: { ...current[order.id], ...patch },
+                    }))
                   }
-                  updateOrder.mutate({
-                    orderId: order.id,
-                    status,
-                    ...(status === "shipped"
-                      ? { trackingReference: trackingReferences[order.id]?.trim() }
-                      : {}),
-                  });
-                }}
-              />
-            ))
+                  busy={updateOrder.isPending || postOrderEvent.isPending}
+                  onStatus={(status) => {
+                    if (
+                      status === "paid" &&
+                      !window.confirm(
+                        "Confirm payment received and mark this order paid? Use this only after checking the payment.",
+                      )
+                    ) {
+                      return;
+                    }
+                    updateOrder.mutate({
+                      orderId: order.id,
+                      status,
+                      courierName: draft.courierName.trim() || undefined,
+                      trackingReference: draft.trackingReference.trim() || undefined,
+                      estimatedDeliveryAt: draft.estimatedDeliveryAt.trim() || undefined,
+                      adminNote: draft.adminNote.trim(),
+                    });
+                  }}
+                  onPostUpdate={() => {
+                    if (!draft.eventTitle.trim()) return;
+                    postOrderEvent.mutate({
+                      orderId: order.id,
+                      title: draft.eventTitle.trim(),
+                      detail: draft.eventDetail.trim(),
+                      courierName: draft.courierName.trim() || undefined,
+                      trackingReference: draft.trackingReference.trim() || undefined,
+                      estimatedDeliveryAt: draft.estimatedDeliveryAt.trim() || undefined,
+                    });
+                  }}
+                />
+              );
+            })
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShopProductImageField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [showUrlInput, setShowUrlInput] = useState(false);
+
+  const compressForShop = (
+    file: File,
+  ): Promise<{ dataUrl: string; contentType: "image/jpeg" | "image/png" }> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Could not prepare the image for upload."));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const contentType = file.type === "image/png" ? "image/png" : "image/jpeg";
+          resolve({ dataUrl: canvas.toDataURL(contentType, 0.82), contentType });
+        };
+        img.onerror = reject;
+        img.src = String(event.target?.result ?? "");
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  const handleFile = async (file: File) => {
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+      toast.error("Please choose a PNG, JPG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Choose an image smaller than 10 MB.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const { dataUrl, contentType } = await compressForShop(file);
+      const base64Data = dataUrl.split(",")[1] ?? "";
+      if (!base64Data) throw new Error("Could not prepare the image for upload.");
+      const uploaded = await uploadPlatformShopProductImage({
+        data: { contentType, base64Data },
+      });
+      onChange(uploaded.imageUrl);
+      toast.success("Product photo uploaded.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not upload the product photo. Try again.",
+      );
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium">Product picture</span>
+        <button
+          type="button"
+          onClick={() => setShowUrlInput((current) => !current)}
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <LinkIcon className="h-3 w-3" />
+          {showUrlInput ? "Upload photo" : "Paste HTTPS URL"}
+        </button>
+      </div>
+      {showUrlInput ? (
+        <div className="flex gap-2">
+          <Input
+            type="url"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="https://example.com/router.jpg"
+          />
+          {value && (
+            <Button type="button" size="icon" variant="outline" onClick={() => onChange("")}>
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      ) : value ? (
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-muted/20 p-3">
+          <div className="h-20 w-28 shrink-0 overflow-hidden rounded-lg border bg-background">
+            <img src={value} alt="Product preview" className="h-full w-full object-cover" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium">
+              {value.startsWith("data:") ? "Uploaded product photo" : value}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Shown on the public landing shop and tenant storefront.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void handleFile(file);
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading && <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+              Replace
+            </Button>
+            <Button type="button" size="icon" variant="ghost" onClick={() => onChange("")}>
+              <X className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            const file = event.dataTransfer.files?.[0];
+            if (file) void handleFile(file);
+          }}
+          className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-muted-foreground/25 p-5 text-center transition hover:border-primary/50 hover:bg-muted/20"
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void handleFile(file);
+            }}
+          />
+          <div className="mb-2 grid h-10 w-10 place-items-center rounded-full bg-primary/10 text-primary">
+            {uploading ? (
+              <LoaderCircle className="h-5 w-5 animate-spin" />
+            ) : (
+              <UploadCloud className="h-5 w-5" />
+            )}
+          </div>
+          <p className="text-xs font-semibold">Click to upload product picture or drag & drop</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">PNG, JPG, or WebP</p>
         </div>
       )}
     </div>
@@ -418,16 +672,22 @@ function SuperAdminDeviceShop() {
 
 function ProductCard({ product, onEdit }: { product: Product; onEdit: () => void }) {
   return (
-    <article className="rounded-2xl border bg-card p-4 transition hover:border-primary/30 hover:shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="grid h-11 w-11 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Package className="h-5 w-5" />
-        </div>
-        <Badge variant={product.active ? "default" : "secondary"}>
+    <article className="flex flex-col rounded-2xl border bg-card p-4 transition hover:border-primary/30 hover:shadow-sm">
+      <div className="relative">
+        <ShopProductThumbnail
+          name={product.name}
+          category={product.category}
+          imageUrl={product.image_url}
+          className="h-40 w-full"
+        />
+        <Badge
+          variant={product.active ? "default" : "secondary"}
+          className="absolute right-2.5 top-2.5"
+        >
           {product.active ? "Published" : "Hidden"}
         </Badge>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 flex-1">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {product.sku} · {CATEGORY_LABELS[product.category] ?? "Other"}
         </p>
@@ -454,15 +714,17 @@ function ProductCard({ product, onEdit }: { product: Product; onEdit: () => void
 
 function OrderManagerCard({
   order,
-  trackingReference,
-  onTrackingChange,
+  draft,
+  onDraftChange,
   onStatus,
+  onPostUpdate,
   busy,
 }: {
   order: Order;
-  trackingReference: string;
-  onTrackingChange: (value: string) => void;
+  draft: OrderShippingDraft;
+  onDraftChange: (patch: Partial<OrderShippingDraft>) => void;
   onStatus: (status: "paid" | "processing" | "shipped" | "delivered" | "cancelled") => void;
+  onPostUpdate: () => void;
   busy: boolean;
 }) {
   const actions: {
@@ -497,6 +759,7 @@ function OrderManagerCard({
       : order.payment_status === "review"
         ? "destructive"
         : "secondary";
+  const canEditLogistics = ["paid", "processing", "shipped"].includes(order.status);
 
   return (
     <article className="rounded-2xl border bg-card p-4 sm:p-5">
@@ -505,6 +768,9 @@ function OrderManagerCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{order.order_number}</h3>
             <Badge variant="secondary">{STATUS_LABELS[order.status] ?? order.status}</Badge>
+            <Badge variant="outline">
+              {DELIVERY_LABELS[order.delivery_method] ?? order.delivery_method}
+            </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {order.tenant_name} · {new Date(order.created_at).toLocaleString()}
@@ -543,9 +809,16 @@ function OrderManagerCard({
         <div className="space-y-1.5 text-sm">
           <p>
             <span className="font-medium">Contact:</span> {order.contact_name} · {order.phone}
+            {order.alternate_phone ? ` (alt: ${order.alternate_phone})` : ""}
           </p>
+          {order.recipient_email && (
+            <p>
+              <span className="font-medium">Email:</span> {order.recipient_email}
+            </p>
+          )}
           <p>
-            <span className="font-medium">Deliver to:</span> {order.delivery_address}
+            <span className="font-medium">Shipping address:</span>{" "}
+            {formatShippingDestination(order)}
           </p>
           {order.delivery_note && (
             <p className="text-muted-foreground">Note: {order.delivery_note}</p>
@@ -555,24 +828,84 @@ function OrderManagerCard({
               <span className="font-medium">M-Pesa receipt:</span> {order.payment_receipt}
             </p>
           )}
-          {order.tracking_reference && (
-            <p>
-              <span className="font-medium">Tracking:</span> {order.tracking_reference}
-            </p>
-          )}
         </div>
       </div>
-      {actions.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
-          {order.status === "processing" && (
+
+      <div className="mt-4 border-t pt-4">
+        <ShopOrderTrackingTimeline
+          status={order.status}
+          courierName={order.courier_name}
+          trackingReference={order.tracking_reference}
+          estimatedDeliveryAt={order.estimated_delivery_at}
+          events={order.events}
+        />
+      </div>
+
+      {canEditLogistics && (
+        <div className="mt-4 space-y-3 rounded-xl border bg-muted/20 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Shipment & tracking details
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <Input
+              className="h-9"
+              maxLength={100}
+              value={draft.courierName}
+              onChange={(event) => onDraftChange({ courierName: event.target.value })}
+              placeholder="Courier (e.g. Wells Fargo, G4S)"
+            />
+            <Input
+              className="h-9"
+              maxLength={160}
+              value={draft.trackingReference}
+              onChange={(event) => onDraftChange({ trackingReference: event.target.value })}
+              placeholder="Tracking / waybill code"
+            />
+            <Input
+              className="h-9"
+              type="date"
+              value={draft.estimatedDeliveryAt}
+              onChange={(event) => onDraftChange({ estimatedDeliveryAt: event.target.value })}
+              aria-label="Estimated delivery date"
+            />
+            <Input
+              className="h-9"
+              maxLength={1000}
+              value={draft.adminNote}
+              onChange={(event) => onDraftChange({ adminNote: event.target.value })}
+              placeholder="Internal / customer note"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <Input
               className="h-9 max-w-xs"
-              maxLength={160}
-              value={trackingReference}
-              onChange={(event) => onTrackingChange(event.target.value)}
-              placeholder="Tracking or delivery reference (optional)"
+              maxLength={140}
+              value={draft.eventTitle}
+              onChange={(event) => onDraftChange({ eventTitle: event.target.value })}
+              placeholder="Milestone update (e.g. Arrived at Kisumu hub)"
             />
-          )}
+            <Input
+              className="h-9 flex-1 min-w-[12rem]"
+              maxLength={500}
+              value={draft.eventDetail}
+              onChange={(event) => onDraftChange({ eventDetail: event.target.value })}
+              placeholder="Update detail (optional)"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || !draft.eventTitle.trim()}
+              onClick={onPostUpdate}
+            >
+              Post update
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {actions.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
           {actions.map((action) => (
             <Button
               key={action.status}
