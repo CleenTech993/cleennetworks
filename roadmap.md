@@ -6,3 +6,4 @@
 4. Audit database migrations for incomplete or unapplied changes — missing router, payment, analytics, expiry, API, and shop schema objects discovered from type errors were applied; full scratch audit is blocked because the sandbox role cannot create databases.
 5. Fix only the three selected security findings — completed: tenant activation checks, private payment status, and verified payment callbacks.
 6. Clear the preview typecheck errors — completed; preview typecheck is clean and 23 focused payment/shop tests pass.
+7. Fix only the seven selected security findings — five already-fixed protections are verified; customer status verification and C2B callback authentication await approval because they change existing customer/payment flows.
