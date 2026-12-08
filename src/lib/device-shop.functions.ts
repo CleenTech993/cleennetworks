@@ -19,6 +19,11 @@ import type { Tables } from "@/integrations/supabase/types";
 const ProductCategories = ["router", "ont", "access_point", "switch", "cable", "other"] as const;
 const DeliveryMethods = ["courier", "express_rider", "pickup"] as const;
 
+function nullableRpcString(value: string | null): string {
+  // Generated RPC types do not represent nullable PostgreSQL arguments; the value stays unchanged at runtime.
+  return value as string;
+}
+
 const ProductSchema = z.object({
   id: z.string().uuid().optional(),
   sku: z
@@ -431,7 +436,7 @@ async function createShopOrderAndStartPayment(
   if (!/^254[17]\d{8}$/.test(phone)) throw new Error("Enter a valid Kenyan M-Pesa number.");
   const alternatePhone = parseOptionalKenyanPhone(data.alternatePhone);
   const { data: created, error } = await supabaseAdmin.rpc("place_platform_shop_order", {
-    p_tenant_id: tenantId,
+    p_tenant_id: nullableRpcString(tenantId),
     p_contact_name: data.contactName,
     p_phone: phone,
     p_delivery_address: data.deliveryAddress,
@@ -591,7 +596,7 @@ export const submitPublicDeviceShopRfq = createServerFn({ method: "POST" })
       p_delivery_address: data.deliveryAddress,
       p_delivery_note: data.deliveryNote,
       p_project_summary: data.projectSummary,
-      p_boq_storage_path: boqPath,
+      p_boq_storage_path: nullableRpcString(boqPath),
       p_requested_items: data.requestedItems.map((item) => ({
         description: item.description,
         quantity: item.quantity,
@@ -913,7 +918,7 @@ export const saveSuperAdminDeviceShopRfq = createServerFn({ method: "POST" })
       p_status: data.status,
       p_admin_note: data.adminNote,
       p_quote_terms: data.quoteTerms,
-      p_quote_valid_until: data.quoteValidUntil,
+      p_quote_valid_until: nullableRpcString(data.quoteValidUntil),
       p_quote_shipping_kes: data.quoteShippingKes,
       p_quote_items: data.quoteItems.map((item) => ({
         product_id: item.productId,

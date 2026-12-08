@@ -190,6 +190,7 @@ export interface ChainableRouter {
   wireless_clients_count?: number | null;
   auto_discovered?: boolean | null;
   vendor?: string | null;
+  management_method?: string | null;
   wan_ip?: string | null;
   lan_ip?: string | null;
   public_ip?: string | null;

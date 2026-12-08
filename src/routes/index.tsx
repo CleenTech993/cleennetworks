@@ -50,6 +50,8 @@ export const Route = createFileRoute("/")({
         content:
           "Manage a hotspot or PPPoE ISP with MikroTik provisioning, M-Pesa payments, and live router monitoring in one platform.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "twitter:title", content: "ISP Management Software for MikroTik | NetGrid" },
       {
         name: "twitter:description",
@@ -249,7 +251,7 @@ function Landing() {
             <Link to="/login">Sign in</Link>
           </Button>
           <Button asChild size="sm" className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]">
-            <Link to="/signup">
+            <Link to="/signup" search={{ demo: false }}>
               Get started <ArrowUpRight className="ml-1 h-4 w-4" />
             </Link>
           </Button>
@@ -279,7 +281,7 @@ function Landing() {
                 size="lg"
                 className="h-12 rounded-full bg-[#153c32] px-6 text-base hover:bg-[#205747]"
               >
-                <Link to="/signup">
+                <Link to="/signup" search={{ demo: false }}>
                   Create your workspace <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
@@ -833,7 +835,7 @@ function Landing() {
               to hold up setup.
             </p>
             <Button asChild className="mt-7 rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
-              <Link to="/signup">
+              <Link to="/signup" search={{ demo: false }}>
                 Start setting up <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -908,7 +910,7 @@ function Landing() {
               size="lg"
               className="shrink-0 rounded-full bg-[#153c32] px-6 hover:bg-[#205747]"
             >
-              <Link to="/signup">
+              <Link to="/signup" search={{ demo: false }}>
                 Create ISP account <ArrowUpRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>

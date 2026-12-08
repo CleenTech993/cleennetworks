@@ -71,12 +71,12 @@ export const grantStaffInternet = createServerFn({ method: "POST" })
       p_tenant_id: data.tenantId,
       p_staff_user_id: data.staffUserId,
       p_access_type: data.accessType,
-      p_hotspot_package_id: data.hotspotPackageId ?? null,
-      p_pppoe_package_id: data.pppoePackageId ?? null,
-      p_router_id: data.routerId ?? null,
-      p_pppoe_username: data.pppoeUsername ?? null,
-      p_pppoe_password: data.pppoePassword ?? null,
-      p_note: data.note ?? null,
+      p_hotspot_package_id: data.hotspotPackageId ?? undefined,
+      p_pppoe_package_id: data.pppoePackageId ?? undefined,
+      p_router_id: data.routerId ?? undefined,
+      p_pppoe_username: data.pppoeUsername ?? undefined,
+      p_pppoe_password: data.pppoePassword ?? undefined,
+      p_note: data.note ?? undefined,
     });
     if (error) {
       console.error("Could not grant staff internet", error);

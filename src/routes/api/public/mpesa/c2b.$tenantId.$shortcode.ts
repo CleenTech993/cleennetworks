@@ -48,7 +48,14 @@ export const Route = createFileRoute("/api/public/mpesa/c2b/$tenantId/$shortcode
       POST: async ({ request, params }) => {
         let body: C2bCallback;
         try {
-          body = (await request.json()) as C2bCallback;
+          const parsed: unknown = await request.json();
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+            return Response.json(
+              { ResultCode: 1, ResultDesc: "Invalid callback body" },
+              { status: 400 },
+            );
+          }
+          body = parsed as C2bCallback;
         } catch {
           return Response.json(
             { ResultCode: 1, ResultDesc: "Invalid callback body" },
@@ -187,7 +194,7 @@ export const Route = createFileRoute("/api/public/mpesa/c2b/$tenantId/$shortcode
             last_name: body.LastName?.slice(0, 100) ?? null,
             suggested_customer_id: suggestedCustomerId,
             status: "received",
-            raw_payload: body as unknown as Json,
+            raw_payload: body as unknown as Exclude<Json, null>,
           });
         if (insertError) {
           console.error("C2B transaction insert failed", insertError);

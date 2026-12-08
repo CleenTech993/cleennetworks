@@ -24,6 +24,13 @@ export const Route = createFileRoute("/tenant/static-ips")({
     meta: [
       { title: "Static IPs — Tenant console" },
       { name: "description", content: "Manage static IPv4 assignments for PPPoE customers." },
+      { property: "og:title", content: "Static IPs — Tenant console" },
+      {
+        property: "og:description",
+        content: "Manage static IPv4 assignments for PPPoE customers.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: StaticIps,
@@ -78,7 +85,7 @@ function StaticIps() {
   }, [customers, search]);
   const assignedCount = (customers ?? []).filter((customer) => customer.static_ip).length;
 
-  const openEditor = (customer: Customer) => {
+  const openEditor = (customer: StaticIpCustomer) => {
     setEditing(customer);
     setIp(customer.static_ip ?? "");
   };

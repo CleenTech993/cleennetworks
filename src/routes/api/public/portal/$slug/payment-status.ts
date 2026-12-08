@@ -57,30 +57,33 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
             try {
               const verification = await queryDarajaStkPush(tenant.id, pay.checkout_request_id);
               if (verification.resultCode === "0") {
-                const { data: pkg, error: packageError } = await supabaseAdmin
-                  .from("packages")
-                  .select("kind")
-                  .eq("id", pay.package_id)
-                  .eq("tenant_id", tenant.id)
-                  .maybeSingle();
-                if (packageError || !pkg) {
-                  if (packageError)
-                    console.error("Could not check the paid package kind", packageError);
-                  throw new Error(
-                    "Could not determine whether the payment needs an M-Pesa receipt.",
-                  );
+                let needsHotspotReceipt = false;
+                if (pay.package_id) {
+                  const { data: pkg, error: packageError } = await supabaseAdmin
+                    .from("packages")
+                    .select("kind")
+                    .eq("id", pay.package_id)
+                    .eq("tenant_id", tenant.id)
+                    .maybeSingle();
+                  if (packageError || !pkg) {
+                    if (packageError)
+                      console.error("Could not check the paid package kind", packageError);
+                    throw new Error(
+                      "Could not determine whether the payment needs an M-Pesa receipt.",
+                    );
+                  }
+                  const { data: omadaJob, error: omadaJobError } = await supabaseAdmin
+                    .from("omada_authorization_jobs")
+                    .select("id")
+                    .eq("payment_id", pay.id)
+                    .eq("tenant_id", tenant.id)
+                    .maybeSingle();
+                  if (omadaJobError) {
+                    console.error("Could not check the Omada payment context", omadaJobError);
+                    throw new Error("Could not determine the payment access method.");
+                  }
+                  needsHotspotReceipt = isHotspotPackageKind(pkg.kind) && !omadaJob;
                 }
-                const { data: omadaJob, error: omadaJobError } = await supabaseAdmin
-                  .from("omada_authorization_jobs")
-                  .select("id")
-                  .eq("payment_id", pay.id)
-                  .eq("tenant_id", tenant.id)
-                  .maybeSingle();
-                if (omadaJobError) {
-                  console.error("Could not check the Omada payment context", omadaJobError);
-                  throw new Error("Could not determine the payment access method.");
-                }
-                const needsHotspotReceipt = isHotspotPackageKind(pkg.kind) && !omadaJob;
                 if (needsHotspotReceipt) {
                   confirmedAwaitingReceipt = true;
                 } else {
@@ -149,7 +152,9 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
           }
         }
 
-        let omadaAuthorization = { status: "not_required" as const };
+        let omadaAuthorization:
+          | Awaited<ReturnType<typeof processOmadaAuthorization>>
+          | { status: "not_required" } = { status: "not_required" };
         if (currentStatus === "success") {
           try {
             omadaAuthorization = await processOmadaAuthorization(pay.id, tenant.id);

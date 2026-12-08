@@ -27,6 +27,13 @@ export const Route = createFileRoute("/tenant/migration")({
         name: "description",
         content: "Download tenant operational data or migrate records from CSV.",
       },
+      { property: "og:title", content: "Backup & Migration — Tenant console" },
+      {
+        property: "og:description",
+        content: "Download tenant operational data or migrate records from CSV.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: BackupAndMigration,
@@ -356,7 +363,7 @@ function buildImportPlan(
         used_by_mac: row.used_by_mac?.trim() || null,
         legacy_cash_access: legacyCashAccess,
       });
-      if (legacyCashAccess) {
+      if (legacyCashAccess && expiresAt) {
         plan.legacyAccessCodes.push({
           customerName: row.customer_name?.trim() || "",
           phone: row.phone?.trim() || "",

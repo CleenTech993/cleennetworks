@@ -12,7 +12,18 @@ import { signInWithPassword } from "@/lib/login.functions";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
-    meta: [{ title: "Sign in — NetGrid" }, { name: "robots", content: "noindex, nofollow" }],
+    meta: [
+      { title: "Sign in — NetGrid" },
+      { name: "description", content: "Securely sign in to your NetGrid ISP operations console." },
+      { property: "og:title", content: "Sign in — NetGrid" },
+      {
+        property: "og:description",
+        content: "Securely sign in to your NetGrid ISP operations console.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
   }),
   component: LoginPage,
 });
@@ -101,7 +112,7 @@ function LoginPage() {
       footer={
         <>
           New ISP?{" "}
-          <Link to="/signup" className="font-medium text-primary hover:underline">
+          <Link to="/signup" search={{ demo: false }} className="font-medium text-primary hover:underline">
             Create an account
           </Link>
         </>

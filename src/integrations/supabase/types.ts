@@ -126,6 +126,52 @@ export type Database = {
         }
         Relationships: []
       }
+      automation_execution_log: {
+        Row: {
+          evidence: NonNullable<Json>
+          executed_at: string
+          id: string
+          message: string | null
+          rule_id: string
+          status: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          evidence?: NonNullable<Json>
+          executed_at?: string
+          id?: string
+          message?: string | null
+          rule_id: string
+          status: string
+          tenant_id: string
+        }
+        Update: {
+          evidence?: NonNullable<Json>
+          executed_at?: string
+          id?: string
+          message?: string | null
+          rule_id?: string
+          status?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_execution_log_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_automation_rules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_execution_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       captive_portals: {
         Row: {
           background_url: string | null
@@ -1661,6 +1707,11 @@ export type Database = {
           fulfilled_at: string | null
           fulfillment_status: string
           id: string
+          manual_mpesa_receipt: string | null
+          manual_verification_error: string | null
+          manual_verification_requested_at: string | null
+          manual_verification_status: string | null
+          manual_verification_token_hash: string | null
           merchant_request_id: string | null
           mpesa_receipt: string | null
           package_id: string | null
@@ -1685,6 +1736,11 @@ export type Database = {
           fulfilled_at?: string | null
           fulfillment_status?: string
           id?: string
+          manual_mpesa_receipt?: string | null
+          manual_verification_error?: string | null
+          manual_verification_requested_at?: string | null
+          manual_verification_status?: string | null
+          manual_verification_token_hash?: string | null
           merchant_request_id?: string | null
           mpesa_receipt?: string | null
           package_id?: string | null
@@ -1708,6 +1764,11 @@ export type Database = {
           fulfilled_at?: string | null
           fulfillment_status?: string
           id?: string
+          manual_mpesa_receipt?: string | null
+          manual_verification_error?: string | null
+          manual_verification_requested_at?: string | null
+          manual_verification_status?: string | null
+          manual_verification_token_hash?: string | null
           merchant_request_id?: string | null
           mpesa_receipt?: string | null
           package_id?: string | null
@@ -2054,6 +2115,8 @@ export type Database = {
           product_name: string
           quantity: number
           sku: string
+          stock_reserved: boolean
+          tax_kes: number
           unit_price_kes: number
         }
         ComputedFields: never
@@ -2066,6 +2129,8 @@ export type Database = {
           product_name: string
           quantity: number
           sku: string
+          stock_reserved?: boolean
+          tax_kes?: number
           unit_price_kes: number
         }
         Update: {
@@ -2077,6 +2142,8 @@ export type Database = {
           product_name?: string
           quantity?: number
           sku?: string
+          stock_reserved?: boolean
+          tax_kes?: number
           unit_price_kes?: number
         }
         Relationships: [
@@ -2106,6 +2173,7 @@ export type Database = {
           created_at: string
           delivered_at: string | null
           delivery_address: string
+          delivery_charge_kes: number
           delivery_method: string
           delivery_note: string
           estimated_delivery_at: string | null
@@ -2124,7 +2192,8 @@ export type Database = {
           shipping_town: string
           status: string
           subtotal_kes: number
-          tenant_id: string
+          tax_kes: number
+          tenant_id: string | null
           total_kes: number
           tracking_reference: string | null
           updated_at: string
@@ -2139,6 +2208,7 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           delivery_address: string
+          delivery_charge_kes?: number
           delivery_method?: string
           delivery_note?: string
           estimated_delivery_at?: string | null
@@ -2157,7 +2227,8 @@ export type Database = {
           shipping_town?: string
           status?: string
           subtotal_kes?: number
-          tenant_id: string
+          tax_kes?: number
+          tenant_id?: string | null
           total_kes?: number
           tracking_reference?: string | null
           updated_at?: string
@@ -2171,6 +2242,7 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           delivery_address?: string
+          delivery_charge_kes?: number
           delivery_method?: string
           delivery_note?: string
           estimated_delivery_at?: string | null
@@ -2189,7 +2261,8 @@ export type Database = {
           shipping_town?: string
           status?: string
           subtotal_kes?: number
-          tenant_id?: string
+          tax_kes?: number
+          tenant_id?: string | null
           total_kes?: number
           tracking_reference?: string | null
           updated_at?: string
@@ -2249,6 +2322,230 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      platform_shop_rfq_events: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          detail: string
+          event_type: string
+          id: string
+          rfq_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          detail?: string
+          event_type: string
+          id?: string
+          rfq_id: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          detail?: string
+          event_type?: string
+          id?: string
+          rfq_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_shop_rfq_events_rfq_id_fkey"
+            columns: ["rfq_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_rfqs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_shop_rfq_items: {
+        Row: {
+          created_at: string
+          id: string
+          product_id: string | null
+          quantity: number
+          requested_description: string
+          rfq_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          product_id?: string | null
+          quantity: number
+          requested_description: string
+          rfq_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          product_id?: string | null
+          quantity?: number
+          requested_description?: string
+          rfq_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_shop_rfq_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_shop_rfq_items_rfq_id_fkey"
+            columns: ["rfq_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_rfqs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_shop_rfq_quote_items: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          line_total_kes: number
+          product_id: string | null
+          quantity: number
+          rfq_id: string
+          sku: string
+          tax_kes: number
+          unit_price_kes: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description: string
+          id?: string
+          line_total_kes: number
+          product_id?: string | null
+          quantity: number
+          rfq_id: string
+          sku?: string
+          tax_kes?: number
+          unit_price_kes: number
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          line_total_kes?: number
+          product_id?: string | null
+          quantity?: number
+          rfq_id?: string
+          sku?: string
+          tax_kes?: number
+          unit_price_kes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_shop_rfq_quote_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_shop_rfq_quote_items_rfq_id_fkey"
+            columns: ["rfq_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_rfqs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_shop_rfqs: {
+        Row: {
+          accepted_order_id: string | null
+          admin_note: string
+          boq_storage_path: string | null
+          company_name: string
+          contact_name: string
+          created_at: string
+          delivery_address: string
+          delivery_note: string
+          email: string
+          id: string
+          phone: string
+          project_summary: string
+          quote_shipping_kes: number
+          quote_tax_kes: number
+          quote_terms: string
+          quote_total_kes: number
+          quote_valid_until: string | null
+          quoted_at: string | null
+          rfq_number: string
+          shipping_county: string
+          shipping_town: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_order_id?: string | null
+          admin_note?: string
+          boq_storage_path?: string | null
+          company_name?: string
+          contact_name: string
+          created_at?: string
+          delivery_address?: string
+          delivery_note?: string
+          email: string
+          id?: string
+          phone: string
+          project_summary: string
+          quote_shipping_kes?: number
+          quote_tax_kes?: number
+          quote_terms?: string
+          quote_total_kes?: number
+          quote_valid_until?: string | null
+          quoted_at?: string | null
+          rfq_number: string
+          shipping_county?: string
+          shipping_town?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_order_id?: string | null
+          admin_note?: string
+          boq_storage_path?: string | null
+          company_name?: string
+          contact_name?: string
+          created_at?: string
+          delivery_address?: string
+          delivery_note?: string
+          email?: string
+          id?: string
+          phone?: string
+          project_summary?: string
+          quote_shipping_kes?: number
+          quote_tax_kes?: number
+          quote_terms?: string
+          quote_total_kes?: number
+          quote_valid_until?: string | null
+          quoted_at?: string | null
+          rfq_number?: string
+          shipping_county?: string
+          shipping_town?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_shop_rfqs_accepted_order_id_fkey"
+            columns: ["accepted_order_id"]
+            isOneToOne: false
+            referencedRelation: "platform_shop_orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       platform_shop_stk_payments: {
         Row: {
@@ -3382,6 +3679,111 @@ export type Database = {
           },
         ]
       }
+      tenant_api_keys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          key_hash: string
+          key_prefix: string
+          last_used_at: string | null
+          name: string
+          revoked_at: string | null
+          scopes: string[]
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          key_hash: string
+          key_prefix: string
+          last_used_at?: string | null
+          name: string
+          revoked_at?: string | null
+          scopes: string[]
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          key_hash?: string
+          key_prefix?: string
+          last_used_at?: string | null
+          name?: string
+          revoked_at?: string | null
+          scopes?: string[]
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_api_keys_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_automation_rules: {
+        Row: {
+          action_config: NonNullable<Json>
+          action_type: string
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: string
+          last_run_at: string | null
+          name: string
+          tenant_id: string
+          trigger_config: NonNullable<Json>
+          trigger_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_config?: NonNullable<Json>
+          action_type: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_run_at?: string | null
+          name: string
+          tenant_id: string
+          trigger_config?: NonNullable<Json>
+          trigger_type: string
+          updated_at?: string
+        }
+        Update: {
+          action_config?: NonNullable<Json>
+          action_type?: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_run_at?: string | null
+          name?: string
+          tenant_id?: string
+          trigger_config?: NonNullable<Json>
+          trigger_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_automation_rules_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_domains: {
         Row: {
           created_at: string
@@ -3417,6 +3819,215 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "tenant_domains_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_integrations: {
+        Row: {
+          config: NonNullable<Json>
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: string
+          name: string
+          provider: string
+          tenant_id: string
+          updated_at: string
+          webhook_secret_hash: string | null
+          webhook_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          config?: NonNullable<Json>
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          name: string
+          provider: string
+          tenant_id: string
+          updated_at?: string
+          webhook_secret_hash?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          config?: NonNullable<Json>
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          name?: string
+          provider?: string
+          tenant_id?: string
+          updated_at?: string
+          webhook_secret_hash?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_integrations_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_marketplace_listings: {
+        Row: {
+          active: boolean
+          category: string
+          created_at: string
+          created_by: string | null
+          currency: string
+          description: string
+          id: string
+          price: number | null
+          tenant_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          category: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description: string
+          id?: string
+          price?: number | null
+          tenant_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description?: string
+          id?: string
+          price?: number | null
+          tenant_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_marketplace_listings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_marketplace_requests: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          listing_id: string
+          note: string | null
+          provider_tenant_id: string
+          requester_tenant_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          listing_id: string
+          note?: string | null
+          provider_tenant_id: string
+          requester_tenant_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          listing_id?: string
+          note?: string | null
+          provider_tenant_id?: string
+          requester_tenant_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_marketplace_requests_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_marketplace_listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_marketplace_requests_provider_tenant_id_fkey"
+            columns: ["provider_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_marketplace_requests_requester_tenant_id_fkey"
+            columns: ["requester_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_operating_costs: {
+        Row: {
+          amount: number
+          category: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          effective_month: string
+          ends_after_month: string | null
+          id: string
+          recurring_monthly: boolean
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          effective_month: string
+          ends_after_month?: string | null
+          id?: string
+          recurring_monthly?: boolean
+          tenant_id: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          effective_month?: string
+          ends_after_month?: string | null
+          id?: string
+          recurring_monthly?: boolean
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_operating_costs_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -3482,6 +4093,7 @@ export type Database = {
           payment_instructions: string | null
           platform_commission_pct: number
           primary_color: string | null
+          public_status_enabled: boolean
           slug: string
           status: string
           subdomain: string | null
@@ -3512,6 +4124,7 @@ export type Database = {
           payment_instructions?: string | null
           platform_commission_pct?: number
           primary_color?: string | null
+          public_status_enabled?: boolean
           slug: string
           status?: string
           subdomain?: string | null
@@ -3541,6 +4154,7 @@ export type Database = {
           payment_instructions?: string | null
           platform_commission_pct?: number
           primary_color?: string | null
+          public_status_enabled?: boolean
           slug?: string
           status?: string
           subdomain?: string | null
@@ -3946,6 +4560,17 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      confirm_platform_shop_order_availability: {
+        Args: { p_actor_id: string; p_order_id: string }
+        Returns: {
+          order_number: string
+          phone: string
+          total_kes: number
+        }[]
+      }
+      expire_customer_access:
+        | { Args: Record<PropertyKey, never>; Returns: Json }
+        | { Args: { p_now?: string }; Returns: Json }
       expire_platform_shop_orders: {
         Args: { p_before?: string }
         Returns: number
@@ -4101,6 +4726,15 @@ export type Database = {
         Args: { p_actor_id: string; p_user_id: string }
         Returns: undefined
       }
+      respond_platform_shop_rfq: {
+        Args: { p_accept: boolean; p_phone: string; p_rfq_number: string }
+        Returns: {
+          order_id: string
+          order_number: string
+          order_status: string
+          total_kes: number
+        }[]
+      }
       rollup_router_metrics: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -4108,6 +4742,19 @@ export type Database = {
       rotate_router_token: {
         Args: { p_revoke_device?: boolean; p_router_id: string }
         Returns: string
+      }
+      save_platform_shop_rfq_quote: {
+        Args: {
+          p_actor_id: string
+          p_admin_note: string
+          p_quote_items: Json
+          p_quote_shipping_kes: number
+          p_quote_terms: string
+          p_quote_valid_until: string
+          p_rfq_id: string
+          p_status: string
+        }
+        Returns: number
       }
       save_voucher_inventory_settings: {
         Args: {
@@ -4133,6 +4780,40 @@ export type Database = {
         Returns: {
           assigned_voucher_code: string
           fulfillment_status: string
+        }[]
+      }
+      submit_platform_shop_rfq: {
+        Args: {
+          p_boq_storage_path: string
+          p_company_name: string
+          p_contact_name: string
+          p_delivery_address: string
+          p_delivery_note: string
+          p_email: string
+          p_phone: string
+          p_project_summary: string
+          p_requested_items: Json
+          p_shipping_county: string
+          p_shipping_town: string
+        }
+        Returns: {
+          rfq_id: string
+          rfq_number: string
+        }[]
+      }
+      tenant_failed_payment_counts: {
+        Args: { p_since: string; p_tenant_id: string }
+        Returns: {
+          customer_id: string
+          unsuccessful_payment_count: number
+        }[]
+      }
+      tenant_revenue_by_month: {
+        Args: { p_months?: number; p_tenant_id: string }
+        Returns: {
+          month: string
+          revenue: number
+          successful_payment_count: number
         }[]
       }
       tenants_with_role: {

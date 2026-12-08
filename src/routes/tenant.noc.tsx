@@ -49,6 +49,13 @@ export const Route = createFileRoute("/tenant/noc")({
         name: "description",
         content: "Real-time Network Operations Center, topology, router matrix, and traffic.",
       },
+      { property: "og:title", content: "NOC Network Monitor — Tenant Console" },
+      {
+        property: "og:description",
+        content: "Real-time Network Operations Center, topology, router matrix, and traffic.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: TenantNocPage,

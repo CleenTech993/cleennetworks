@@ -4,12 +4,11 @@
 #
 # Two migration tracks exist and depend on each other:
 #   supabase/migrations/*.sql   applied by the Supabase/Lovable pipeline, in version order
-#   drizzle/migrations/000*.sql applied separately (Lovable's LOVABLE_DB_MIGRATION_URL); they need
-#                               routers/customers (supabase, earlier) and are needed by the supabase
-#                               migrations from DRIZZLE_BEFORE on (router_metrics, router_interfaces).
-# So: all supabase migrations in version order, with the drizzle ones slotted in just before the first
-# supabase migration at or after DRIZZLE_BEFORE. Selecting by version (not by date patterns) means a
-# migration added later can never be silently skipped.
+#   drizzle/migrations/000*.sql applied separately (Lovable's LOVABLE_DB_MIGRATION_URL); the early
+#                               files create router_metrics/router_interfaces, while later files mirror
+#                               canonical Supabase migrations or perform cross-track cleanup.
+# So: foundational drizzle files run just before DRIZZLE_BEFORE; Supabase files run in version order;
+# standalone cleanup migrations run after all Supabase files. Selecting by version keeps dependencies clear.
 
 DRIZZLE_BEFORE=20261024000000   # first supabase migration that uses a drizzle-created table
 ROLE_AWARE_FROM=20261025000000  # role-aware RLS + MFA; `--before` stops short of this
@@ -25,17 +24,24 @@ migration_order() {
     v=$(basename "$f" | cut -c1-14)
     if [[ "${1:-}" == "--before" && $((10#$v)) -ge $((10#$ROLE_AWARE_FROM)) ]]; then break; fi
     if [[ $drizzle_done -eq 0 && $((10#$v)) -ge $((10#$DRIZZLE_BEFORE)) ]]; then
-      for d in drizzle/migrations/000*.sql; do echo "$d"; done; drizzle_done=1
+      for d in drizzle/migrations/000[0-3]_*.sql drizzle/migrations/0004_bind_portal_assets_owner.sql; do echo "$d"; done; drizzle_done=1
     fi
     echo "$f"
   done
-  if [[ $drizzle_done -eq 0 ]]; then for d in drizzle/migrations/000*.sql; do echo "$d"; done; fi
+  if [[ $drizzle_done -eq 0 ]]; then
+    for d in drizzle/migrations/000[0-3]_*.sql drizzle/migrations/0004_bind_portal_assets_owner.sql; do echo "$d"; done
+  fi
 
   # Late drizzle pass. The sign-in throttle drop (0004_remove_login_throttle) ran
   # live after 20261105000000_login_abuse_protection created the function, but the
-  # drizzle track is applied BEFORE the supabase migrations here, so re-run the
-  # idempotent drop after everything to keep scratch builds matching the live DB.
+  # drizzle track is applied BEFORE the supabase migrations here, so re-run it after.
+  # Later Drizzle entries mirror Supabase migrations and are supplied by their canonical
+  # Supabase files; these two entries are cleanup-only and must run after those files.
   echo drizzle/migrations/0004_remove_login_throttle.sql
+  if [[ "${1:-}" != "--before" ]]; then
+    echo drizzle/migrations/0007_mood_boost_user_ids_unbound.sql
+    echo drizzle/migrations/0017_unbound_application_actor_ids.sql
+  fi
 }
 
 # init_db <name>: empty database with the Supabase stub (auth/storage/roles) installed.

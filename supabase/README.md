@@ -7,16 +7,17 @@ There are **two migration tracks**, and they depend on each other:
 | Track    | Folder                        | Applied by                                                                                | Contents                                          |
 | -------- | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | Supabase | `supabase/migrations/*.sql`   | whatever deploys your Supabase migrations (Lovable or the Supabase CLI), in version order | almost everything                                 |
-| Drizzle  | `drizzle/migrations/000*.sql` | applied separately (Lovable's `LOVABLE_DB_MIGRATION_URL`)                                 | `router_metrics`, `router_interfaces` and related |
+| Drizzle  | `drizzle/migrations/000*.sql` | applied separately (Lovable's `LOVABLE_DB_MIGRATION_URL`)                                 | router prerequisites, tool-applied mirrors, and cross-track cleanup |
 
-The drizzle migrations need `routers` and `customers` (an early Supabase migration), and the Supabase migrations
-from `20261024000000_role_based_access.sql` onward need `router_metrics`. So the real order is: Supabase
-migrations in version order, with the three drizzle ones slotted in just before `20261024000000`.
+The foundational drizzle migrations need `routers` and `customers` (early Supabase tables), and the Supabase migrations
+from `20261024000000_role_based_access.sql` onward need `router_metrics`. The scratch build therefore runs only the
+foundational drizzle files before `20261024000000`, applies Supabase migrations in version order, then runs the
+standalone cleanup migrations. Later Drizzle files that mirror canonical Supabase migrations are not replayed early.
 `tests/sql/build-db.sh` encodes this order and is the single source of truth. `npm run test:sql` builds a fresh
 Postgres from it and runs the access-rule and feature tests.
 
-A database built from only `supabase/migrations/` (for example a plain `supabase db reset`) fails at
-`20261024000000` because `router_metrics` does not exist yet. Apply the drizzle files first, as above.
+A database built from only `supabase/migrations/` (for example a plain Supabase migration reset) fails at
+`20261024000000` because `router_metrics` does not exist yet. Apply the foundational drizzle files first, as above.
 
 ## Is the live database up to date?
 

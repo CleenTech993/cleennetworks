@@ -107,9 +107,9 @@ export const Route = createFileRoute("/api/public/mpesa/platform-c2b/$token")({
             p_bill_ref_number: body.BillRefNumber?.trim() ?? "",
             p_amount: amount,
             p_transaction_time: occurredAt,
-            p_first_name: body.FirstName?.slice(0, 100) ?? null,
-            p_middle_name: body.MiddleName?.slice(0, 100) ?? null,
-            p_last_name: body.LastName?.slice(0, 100) ?? null,
+            p_first_name: body.FirstName?.slice(0, 100) ?? undefined,
+            p_middle_name: body.MiddleName?.slice(0, 100) ?? undefined,
+            p_last_name: body.LastName?.slice(0, 100) ?? undefined,
           },
         );
         if (recordError) {

@@ -78,6 +78,55 @@
       "when": 1796747475834,
       "tag": "0010_platform_shop_media_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796748262271,
+      "tag": "0011_platform_shop_public_sales_and_rfqs",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796748355098,
+      "tag": "0012_manual_mpesa_transaction_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796748384322,
+      "tag": "0013_customer_access_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796748500497,
+      "tag": "0014_phase2_isp_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796748511637,
+      "tag": "0015_public_network_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796748541537,
+      "tag": "0016_phase5_api_ecosystem",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796748648624,
+      "tag": "0017_unbound_application_actor_ids",
+      "breakpoints": true
     }
   ]
 }
