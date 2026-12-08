@@ -219,15 +219,23 @@ export const Route = createFileRoute("/api/public/portal/$slug/tv")({
             accountReference: pkg.name,
             callbackUrl: `https://${appHost(getRequestHost())}/api/public/mpesa/callback/${tenant.id}`,
           });
-          await supabaseAdmin
+          const { error: checkoutReferenceError } = await supabaseAdmin
             .from("payments")
             .update({
               checkout_request_id: started.checkoutRequestId,
               merchant_request_id: started.merchantRequestId,
             })
             .eq("id", pay.id);
+          if (checkoutReferenceError) {
+            console.error("Could not save TV payment status access reference", checkoutReferenceError);
+            return Response.json(
+              { error: "The payment prompt may be active. Please wait before trying again." },
+              { status: 503 },
+            );
+          }
           return Response.json({
             paymentId: pay.id,
+            checkoutRequestId: started.checkoutRequestId,
             mac,
             randomizedMac: isRandomizedMac(mac),
             message: "Check your phone for the M-Pesa prompt",

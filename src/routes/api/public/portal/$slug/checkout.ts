@@ -456,13 +456,20 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
             );
           }
 
-          await supabaseAdmin
+          const { error: checkoutReferenceError } = await supabaseAdmin
             .from("payments")
             .update({
               checkout_request_id: started.checkoutRequestId,
               merchant_request_id: started.merchantRequestId,
             })
             .eq("id", pay.id);
+          if (checkoutReferenceError) {
+            console.error("Could not save payment status access reference", checkoutReferenceError);
+            return Response.json(
+              { error: "The payment prompt may be active. Please wait before trying again." },
+              { status: 503 },
+            );
+          }
 
           return Response.json({
             paymentId: pay.id,

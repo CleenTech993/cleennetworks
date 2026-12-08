@@ -692,6 +692,7 @@ function BuyFlow({
   const [tvMac, setTvMac] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentId, setPaymentId] = useState<string | null>(null);
+  const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
   const [omadaPortal, setOmadaPortal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const selectedPlan = packages.find((plan) => plan.id === picked);
@@ -714,15 +715,14 @@ function BuyFlow({
         }),
       });
       const json = await res.json();
-      if (!res.ok && typeof json.paymentId === "string") {
-        setPaymentId(json.paymentId);
-        setCheckoutOpen(false);
-        setOmadaPortal(Boolean(omadaContext));
+      if (!res.ok) {
         toast.error(json.error ?? "The M-Pesa prompt did not start.");
         return;
       }
-      if (!res.ok) throw new Error(json.error ?? "Failed");
+      if (typeof json.paymentId !== "string" || typeof json.checkoutRequestId !== "string")
+        throw new Error("We could not confirm the payment request. Please try again.");
       setPaymentId(json.paymentId);
+      setCheckoutRequestId(json.checkoutRequestId);
       setCheckoutOpen(false);
       setOmadaPortal(Boolean(omadaContext));
       toast.success("Check your phone for the M-Pesa prompt");
@@ -733,12 +733,13 @@ function BuyFlow({
     }
   }
 
-  if (paymentId)
+  if (paymentId && checkoutRequestId)
     return (
       <PaymentWaiting
         key={paymentId}
         slug={slug}
         paymentId={paymentId}
+        statusToken={checkoutRequestId}
         primary={primary}
         payeeName={payeeName}
         postLoginUrl={postLoginUrl}
@@ -748,6 +749,7 @@ function BuyFlow({
         onTryAgain={() => void pay()}
         onChangePhone={() => {
           setPaymentId(null);
+          setCheckoutRequestId(null);
           setOmadaPortal(false);
           setCheckoutOpen(true);
         }}
@@ -916,6 +918,7 @@ function BuyFlow({
 function PaymentWaiting({
   slug,
   paymentId,
+  statusToken,
   primary,
   payeeName,
   postLoginUrl,
@@ -928,6 +931,7 @@ function PaymentWaiting({
 }: {
   slug: string;
   paymentId: string;
+  statusToken: string;
   primary: string;
   payeeName: string;
   postLoginUrl?: string | null;
@@ -970,6 +974,7 @@ function PaymentWaiting({
       controller = new AbortController();
       try {
         const res = await fetch(`/api/public/portal/${slug}/payment-status?id=${paymentId}`, {
+          headers: { "x-payment-status-token": statusToken },
           signal: controller.signal,
         });
         if (res.ok) {
@@ -1028,7 +1033,7 @@ function PaymentWaiting({
       if (timer !== undefined) window.clearTimeout(timer);
       controller?.abort();
     };
-  }, [paymentId, slug, omadaPortal, tv]);
+  }, [paymentId, slug, statusToken, omadaPortal, tv]);
 
   async function verifyManualPayment() {
     if (!manualReceipt.trim()) return;
@@ -1400,6 +1405,7 @@ function TvFlow({
   const [phone, setPhone] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
+  const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
   const [randomized, setRandomized] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -1440,15 +1446,15 @@ function TvFlow({
         }),
       });
       const json = await res.json();
-      if (!res.ok && typeof json.paymentId === "string") {
-        setRandomized(!!json.randomizedMac);
-        setPaymentId(json.paymentId);
+      if (!res.ok) {
         toast.error(json.error ?? "The M-Pesa prompt did not start.");
         return;
       }
-      if (!res.ok) throw new Error(json.error ?? "Failed");
+      if (typeof json.paymentId !== "string" || typeof json.checkoutRequestId !== "string")
+        throw new Error("We could not confirm the payment request. Please try again.");
       setRandomized(!!json.randomizedMac);
       setPaymentId(json.paymentId);
+      setCheckoutRequestId(json.checkoutRequestId);
       toast.success("Check your phone for the M-Pesa prompt");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
@@ -1457,20 +1463,24 @@ function TvFlow({
     }
   }
 
-  if (paymentId) {
+  if (paymentId && checkoutRequestId) {
     return (
       <div className="space-y-3">
         <PaymentWaiting
           key={paymentId}
           slug={slug}
           paymentId={paymentId}
+          statusToken={checkoutRequestId}
           primary={primary}
           payeeName={payeeName}
           postLoginUrl={postLoginUrl}
           tv
           retrying={submitting}
           onTryAgain={() => void pay()}
-          onChangePhone={() => setPaymentId(null)}
+          onChangePhone={() => {
+            setPaymentId(null);
+            setCheckoutRequestId(null);
+          }}
         />
         {randomized && (
           <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">

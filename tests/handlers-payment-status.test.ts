@@ -11,7 +11,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     return h.db;
   },
 }));
-vi.mock("@/lib/daraja.server", () => ({ queryDarajaStkPush: darajaMock.query }));
+vi.mock("@/lib/daraja.server", () => ({
+  queryDarajaStkPush: darajaMock.query,
+  getTenantManualPaymentDetails: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/rate-limit.server", () => ({
   rateLimit: vi.fn(() => true),
 }));
@@ -26,10 +29,11 @@ const OTHER_TENANT = "99999999-9999-9999-9999-999999999999";
 const PAYMENT = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const PACKAGE = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
-const send = (slug = "tenant") =>
+const send = (slug = "tenant", statusToken = "ws_CO_1") =>
   call(Route, "GET", {
     url: `https://portal.test/status?id=${PAYMENT}`,
     params: { slug },
+    headers: statusToken ? { "x-payment-status-token": statusToken } : {},
   });
 
 beforeEach(() => {
@@ -74,6 +78,20 @@ afterEach(() => {
 });
 
 describe("captive portal payment status recovery", () => {
+  it("does not reveal payment details without the checkout access token", async () => {
+    const response = await send("tenant", "");
+
+    expect(response.status).toBe(404);
+    expect(darajaMock.query).not.toHaveBeenCalled();
+  });
+
+  it("does not reveal payment details with a different checkout token", async () => {
+    const response = await send("tenant", "another-checkout");
+
+    expect(response.status).toBe(404);
+    expect(darajaMock.query).not.toHaveBeenCalled();
+  });
+
   it("waits for the callback receipt after Daraja confirms payment", async () => {
     const response = await send();
 

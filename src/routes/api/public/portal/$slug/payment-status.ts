@@ -16,7 +16,9 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
       GET: async ({ request, params }) => {
         const url = new URL(request.url);
         const id = url.searchParams.get("id");
-        if (!id) return Response.json({ error: "missing id" }, { status: 400 });
+        const statusToken = request.headers.get("x-payment-status-token")?.trim();
+        if (!id || !statusToken || statusToken.length > 256)
+          return Response.json({ error: "not found" }, { status: 404 });
 
         const { data: tenant, error: tenantError } = await supabaseAdmin
           .from("tenants")
@@ -36,6 +38,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
           )
           .eq("id", id)
           .eq("tenant_id", tenant.id)
+          .eq("checkout_request_id", statusToken)
           .maybeSingle();
         if (paymentError) {
           console.error("Could not load payment status", paymentError);
@@ -183,21 +186,24 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
           }
         }
 
-        return Response.json({
-          id: pay.id,
-          status: currentStatus,
-          mpesa_receipt: currentReceipt,
-          voucher_code: currentVoucher,
-          receipt_pending: confirmedAwaitingReceipt && !currentReceipt,
-          omadaAuthorization,
-          manualPayment,
-          manualPaymentDetailsUnavailable,
-          manualVerification: {
-            status: pay.manual_verification_status,
-            receipt: pay.manual_mpesa_receipt,
-            error: pay.manual_verification_error,
+        return Response.json(
+          {
+            id: pay.id,
+            status: currentStatus,
+            mpesa_receipt: currentReceipt,
+            voucher_code: currentVoucher,
+            receipt_pending: confirmedAwaitingReceipt && !currentReceipt,
+            omadaAuthorization,
+            manualPayment,
+            manualPaymentDetailsUnavailable,
+            manualVerification: {
+              status: pay.manual_verification_status,
+              receipt: pay.manual_mpesa_receipt,
+              error: pay.manual_verification_error,
+            },
           },
-        });
+          { headers: { "cache-control": "no-store" } },
+        );
       },
     },
   },

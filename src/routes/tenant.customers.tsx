@@ -75,6 +75,7 @@ const emptyForm = {
 function Customers() {
   const { labels } = useTenantLabels();
   const { roles } = Route.useRouteContext();
+  const canActivatePppoe = hasAnyRole(roles, ["tenant_admin", "super_admin"]);
   // Equipment is visible to the roles that can see inventory (not billing agents).
   const canSeeEquipment = hasAnyRole(roles, ["tenant_admin", "technician", "support_staff"]);
   const equipmentByCustomer = useEquipmentByCustomer();
@@ -159,7 +160,7 @@ function Customers() {
         full_name: form.full_name,
         phone: form.phone,
         customer_type: form.customer_type,
-        status: "active",
+        status: isPppoe && !canActivatePppoe ? "suspended" : "active",
         pppoe_username: isPppoe ? form.pppoe_username : null,
         pppoe_password: isPppoe ? form.pppoe_password : null,
         package_id: form.package_id || null,
@@ -167,9 +168,14 @@ function Customers() {
         expires_at: pkg ? addDuration(pkg.duration_value, pkg.duration_unit).toISOString() : null,
       });
       if (error) throw error;
+      return isPppoe && !canActivatePppoe;
     },
-    onSuccess: () => {
-      toast.success("Customer added — router picks it up within 2 minutes");
+    onSuccess: (requiresAdminActivation) => {
+      toast.success(
+        requiresAdminActivation
+          ? "Customer added as suspended; an administrator must activate service"
+          : "Customer added — router picks it up within 2 minutes",
+      );
       qc.invalidateQueries({ queryKey: ["customers"] });
       setOpen(false);
       setForm(emptyForm);
