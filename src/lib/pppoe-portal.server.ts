@@ -24,6 +24,12 @@ function base64UrlDecodeBytes(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
+function copyToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function base64UrlEncode(value: string): string {
   return base64UrlEncodeBytes(new TextEncoder().encode(value));
 }
@@ -88,10 +94,10 @@ export async function readPppoePortalSession(
   const separator = cookie.lastIndexOf(".");
   if (separator <= 0) return null;
   const payload = cookie.slice(0, separator);
-  let signature: Uint8Array;
+  let signature: ArrayBuffer;
   let session: unknown;
   try {
-    signature = base64UrlDecodeBytes(cookie.slice(separator + 1));
+    signature = copyToArrayBuffer(base64UrlDecodeBytes(cookie.slice(separator + 1)));
     session = JSON.parse(base64UrlDecode(payload));
   } catch {
     return null;

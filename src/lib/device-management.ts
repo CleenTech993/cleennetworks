@@ -98,8 +98,7 @@ export function resolveManagementMethod(input: {
     )
       continue;
     if (candidate.authenticated === false) return { method, status: "authentication_failed" };
-    if (candidate.reachable && candidate.authenticated !== false)
-      return { method, status: "online" };
+    if (candidate.reachable) return { method, status: "online" };
   }
   return { method: null, status: "api_unavailable" };
 }
@@ -140,6 +139,7 @@ export function classifyVendorFailure(error: unknown): VendorFailureKind {
 }
 
 export type RetryOptions = {
+  attempts?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
   sleep?: (milliseconds: number) => Promise<void>;

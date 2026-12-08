@@ -8,7 +8,7 @@ function apiBaseUrl() {
   throw new Error("VITE_API_BASE_URL is required to connect to the backend API.");
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T extends object>(path: string, init?: RequestInit): Promise<T> {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   if (!data.session?.access_token)

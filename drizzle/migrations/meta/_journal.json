@@ -36,6 +36,48 @@
       "when": 1793618009713,
       "tag": "0004_remove_login_throttle",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796747051229,
+      "tag": "0005_voucher_presynchronization",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796747251436,
+      "tag": "0006_netgrid_mood_boost",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796747348870,
+      "tag": "0007_mood_boost_user_ids_unbound",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796747368313,
+      "tag": "0008_router_chaining",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796747427156,
+      "tag": "0009_platform_device_shop",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796747475834,
+      "tag": "0010_platform_shop_media_tracking",
+      "breakpoints": true
     }
   ]
 }

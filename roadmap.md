@@ -5,3 +5,4 @@
 3. Optimize platform load on MikroTik resources (CPU/RAM) — audit polling: router 2-min sync scheduler, heartbeat/telemetry cadence, dashboard 30s refresh; reduce frequency and batch calls.
 4. Audit database migrations for incomplete or unapplied changes — pending.
 5. Fix only the three selected security findings — completed: tenant activation checks, private payment status, and verified payment callbacks.
+6. Clear the preview typecheck errors — in progress; missing voucher schema and several source typing issues.

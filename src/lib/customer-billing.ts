@@ -43,7 +43,7 @@ export function invoiceStatusForBalance({
 
   if (dueAt) {
     const dueMs = new Date(dueAt).getTime();
-    const when = now === undefined ? Date.now() : new Date(now).getTime();
+    const when = now == null ? Date.now() : new Date(now).getTime();
     if (Number.isFinite(dueMs) && dueMs <= when) return "overdue";
   }
 
@@ -58,7 +58,7 @@ export function invoiceAgingBucket({
   const dueMs = new Date(dueAt).getTime();
   if (!Number.isFinite(dueMs)) return "current";
 
-  const when = now === undefined ? Date.now() : new Date(now).getTime();
+  const when = now == null ? Date.now() : new Date(now).getTime();
   const diffDays = Math.ceil((when - dueMs) / 86_400_000);
 
   if (diffDays <= 0) return "current";
