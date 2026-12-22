@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fake-supabase";
 import { call, json } from "./helpers/call";
 import { h } from "./helpers/setup";
+import { tenantC2bCallbackToken } from "@/lib/daraja-callback-token";
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   get supabaseAdmin() {
@@ -12,7 +13,9 @@ vi.mock("@/lib/tenant-service-secrets.server", () => ({
   loadTenantServiceSecrets: vi.fn(),
 }));
 import { loadTenantServiceSecrets } from "@/lib/tenant-service-secrets.server";
-import { Route } from "@/routes/api/public/mpesa/c2b.$tenantId.$shortcode";
+import { Route } from "@/routes/api/public/mpesa/c2b.$tenantId.$shortcode.$token";
+import { Route as OldRoute } from "@/routes/api/public/mpesa/c2b.$tenantId.$shortcode";
+import { Route as ValidationRoute } from "@/routes/api/public/mpesa/c2b-validation.$tenantId.$shortcode.$token";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const CUSTOMER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -28,13 +31,20 @@ const callback = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-const send = (body: unknown = callback()) =>
+let token = "";
+
+const send = (body: unknown = callback(), override: { shortcode?: string; token?: string } = {}) =>
   call(Route, "POST", {
-    params: { tenantId: TENANT, shortcode: "123456" },
+    params: {
+      tenantId: TENANT,
+      shortcode: override.shortcode ?? "123456",
+      token: override.token ?? token,
+    },
     body,
   });
 
-beforeEach(() => {
+beforeEach(async () => {
+  token = await tenantC2bCallbackToken(TENANT, "123456", "test-daraja-consumer-secret");
   h.db = new FakeDb()
     .seed("tenants", [{ id: TENANT, mpesa_paybill: "123456", mpesa_till: "654321" }])
     .seed("customers", [
@@ -46,7 +56,10 @@ beforeEach(() => {
         phone: "254712345678",
       },
     ]);
-  vi.mocked(loadTenantServiceSecrets).mockResolvedValue({ MPESA_SHORTCODE: "123456" });
+  vi.mocked(loadTenantServiceSecrets).mockResolvedValue({
+    MPESA_SHORTCODE: "123456",
+    MPESA_CONSUMER_SECRET: "test-daraja-consumer-secret",
+  });
 });
 
 afterEach(() => {
@@ -103,12 +116,38 @@ describe("tenant direct M-Pesa C2B callback", () => {
   });
 
   it("rejects an otherwise valid callback sent to a different tenant shortcode path", async () => {
-    const response = await call(Route, "POST", {
-      params: { tenantId: TENANT, shortcode: "654321" },
+    const response = await send(callback(), { shortcode: "654321" });
+
+    expect(response.status).toBe(404);
+    expect(h.db.rows("direct_mpesa_transactions")).toHaveLength(0);
+  });
+
+  it("rejects callbacks without the tenant secret token", async () => {
+    const response = await send(callback(), { token: "0".repeat(64) });
+
+    expect(response.status).toBe(404);
+    expect(h.db.rows("direct_mpesa_transactions")).toHaveLength(0);
+  });
+
+  it("retires the old predictable callback URL without writing a transaction", async () => {
+    const response = await call(OldRoute, "POST", {
+      params: { tenantId: TENANT, shortcode: "123456" },
       body: callback(),
     });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(410);
     expect(h.db.rows("direct_mpesa_transactions")).toHaveLength(0);
+  });
+
+  it("requires the same secret token for the registered C2B validation callback", async () => {
+    const accepted = await call(ValidationRoute, "POST", {
+      params: { tenantId: TENANT, shortcode: "123456", token },
+    });
+    const rejected = await call(ValidationRoute, "POST", {
+      params: { tenantId: TENANT, shortcode: "123456", token: "0".repeat(64) },
+    });
+
+    expect(accepted.status).toBe(200);
+    expect(rejected.status).toBe(404);
   });
 });

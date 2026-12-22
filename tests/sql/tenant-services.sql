@@ -15,6 +15,19 @@ BEGIN
      OR has_table_privilege('anon', 'public.tenant_service_secrets', 'SELECT') THEN
     RAISE EXCEPTION 'browser roles must not have tenant secret table privileges';
   END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.portal_status_otp_challenges'::regclass)
+     OR has_table_privilege('authenticated', 'public.portal_status_otp_challenges', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.portal_status_otp_challenges', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.portal_status_otp_challenges', 'UPDATE')
+     OR has_table_privilege('anon', 'public.portal_status_otp_challenges', 'SELECT')
+     OR has_table_privilege('anon', 'public.portal_status_otp_challenges', 'INSERT') THEN
+    RAISE EXCEPTION 'SMS status challenges must be server-only with RLS enabled';
+  END IF;
+  IF NOT has_table_privilege('service_role', 'public.portal_status_otp_challenges', 'SELECT')
+     OR NOT has_table_privilege('service_role', 'public.portal_status_otp_challenges', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.portal_status_otp_challenges', 'UPDATE') THEN
+    RAISE EXCEPTION 'server must manage SMS status challenges';
+  END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.router_support_sessions'::regclass)
      OR has_table_privilege('authenticated', 'public.router_support_sessions', 'SELECT')
      OR has_table_privilege('anon', 'public.router_support_sessions', 'SELECT') THEN

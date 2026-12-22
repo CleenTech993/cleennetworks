@@ -127,6 +127,20 @@
       "when": 1796748648624,
       "tag": "0017_unbound_application_actor_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797956417324,
+      "tag": "0018_portal_status_otp_challenges",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797956716906,
+      "tag": "0019_restrict_portal_status_otp_access",
+      "breakpoints": true
     }
   ]
 }

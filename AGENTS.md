@@ -3,4 +3,5 @@
 - Scratch builds apply only foundational Drizzle prerequisites before role-aware migrations; canonical Supabase migrations supply later mirrors, while standalone cleanup runs last to avoid dependency-order failures.
 - Keep app-owned actor IDs as plain UUIDs instead of foreign keys to managed auth users, so auth lifecycle changes cannot cascade into business records.
 - Create Storage buckets through the bucket-management tool and keep object-access rules in SQL migrations, because bucket configuration is managed separately.
+- Keep callback-token derivation and SMS challenge hashing in shared crypto helpers, and keep challenge rows service-role-only, because these public routes bypass site authentication.
 

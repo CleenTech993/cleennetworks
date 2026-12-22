@@ -6,6 +6,7 @@ import { requireSupabaseAal2 } from "@/lib/require-aal2";
 import { appHost } from "@/lib/app-host.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { registerDarajaC2bUrl } from "@/lib/daraja.server";
+import { tenantC2bCallbackToken } from "@/lib/daraja-callback-token";
 import {
   deleteTenantServiceSecrets,
   loadTenantServiceSecrets,
@@ -181,11 +182,19 @@ export const registerTenantC2bCallbacks = createServerFn({ method: "POST" })
       }
       const callbackRoot = `https://${host}/api/public/mpesa`;
       try {
+        if (!secrets.MPESA_CONSUMER_SECRET) {
+          throw new Error("Configure the Daraja consumer secret before registering callbacks.");
+        }
+        const callbackToken = await tenantC2bCallbackToken(
+          tenantId,
+          shortcode,
+          secrets.MPESA_CONSUMER_SECRET,
+        );
         await registerDarajaC2bUrl({
           tenantId,
           shortcode,
-          validationUrl: `${callbackRoot}/c2b-validation/${tenantId}/${shortcode}`,
-          confirmationUrl: `${callbackRoot}/c2b/${tenantId}/${shortcode}`,
+          validationUrl: `${callbackRoot}/c2b-validation/${tenantId}/${shortcode}/${callbackToken}`,
+          confirmationUrl: `${callbackRoot}/c2b/${tenantId}/${shortcode}/${callbackToken}`,
         });
         results.push({ shortcode, registered: true });
       } catch (error) {

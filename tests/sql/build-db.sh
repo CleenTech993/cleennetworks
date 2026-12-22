@@ -41,6 +41,8 @@ migration_order() {
   if [[ "${1:-}" != "--before" ]]; then
     echo drizzle/migrations/0007_mood_boost_user_ids_unbound.sql
     echo drizzle/migrations/0017_unbound_application_actor_ids.sql
+    echo drizzle/migrations/0018_portal_status_otp_challenges.sql
+    echo drizzle/migrations/0019_restrict_portal_status_otp_access.sql
   fi
 }
 
