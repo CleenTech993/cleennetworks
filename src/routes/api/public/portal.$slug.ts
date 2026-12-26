@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { resolveThemeId } from "@/lib/portal-themes";
+import { resolveAnimation, resolveLayout } from "@/lib/portal-options";
 import {
   tenantServiceRestriction,
   tenantServiceRestrictionMessage,
@@ -104,6 +105,8 @@ export const Route = createFileRoute("/api/public/portal/$slug")({
               enable_voucher: portal.enable_voucher,
               enable_otp: portal.enable_otp,
               post_login_url: portal.post_login_url,
+              layout: resolveLayout((portal as { layout?: unknown }).layout),
+              animation: resolveAnimation((portal as { animation?: unknown }).animation),
               theme: resolveThemeId((portal as { theme?: unknown }).theme),
             }
           : null;

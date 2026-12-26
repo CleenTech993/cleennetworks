@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs } from "@/components/ui/tabs";
 import { PORTAL_THEMES, portalAccent, type PortalThemeId } from "@/lib/portal-themes";
+import { planListClass, type PortalAnimation, type PortalLayout } from "@/lib/portal-options";
 import { PortalHeader } from "./header";
 import { PlanOption, type PortalPlan } from "./plan-option";
 import { PortalThemeFrame } from "./theme-frame";
@@ -46,6 +47,8 @@ export interface PortalPreviewProps {
   /** The ISP's own plans; samples are shown until there are some. */
   plans?: PortalPlan[];
   voucherDisabled?: boolean;
+  layout?: PortalLayout;
+  animation?: PortalAnimation;
 }
 
 /**
@@ -61,6 +64,8 @@ export function PortalPreview({
   welcomeText,
   plans,
   voucherDisabled,
+  layout = "list",
+  animation,
 }: PortalPreviewProps) {
   const theme = PORTAL_THEMES[themeId];
   const accent = portalAccent(themeId, brand);
@@ -68,6 +73,7 @@ export function PortalPreview({
 
   return (
     <PortalThemeFrame
+      animation={animation}
       themeId={themeId}
       brand={brand}
       backgroundUrl={backgroundUrl}
@@ -90,9 +96,10 @@ export function PortalPreview({
             <Tabs defaultValue="buy">
               <PortalTabsList voucherDisabled={voucherDisabled} />
             </Tabs>
-            <div className="mt-4 space-y-2">
+            <div className={`mt-4 ${planListClass(layout)}`}>
               {(plans?.length ? plans : SAMPLE_PLANS).map((p) => (
                 <PlanOption
+                  layout={layout}
                   key={p.id}
                   theme={theme}
                   plan={p}

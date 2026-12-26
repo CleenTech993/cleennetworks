@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { PortalAnimation } from "@/lib/portal-options";
 import { PORTAL_THEMES, themeVars, safeImageUrl, type PortalThemeId } from "@/lib/portal-themes";
 
 /**
@@ -12,12 +13,14 @@ export function PortalThemeFrame({
   backgroundUrl,
   className,
   children,
+  animation,
 }: {
   themeId: PortalThemeId;
   brand: string | null | undefined;
   backgroundUrl?: string | null;
   className?: string;
   children: ReactNode;
+  animation?: PortalAnimation;
 }) {
   const theme = PORTAL_THEMES[themeId];
   const safeBg = safeImageUrl(backgroundUrl);
@@ -37,7 +40,8 @@ export function PortalThemeFrame({
         "portal-root bg-background text-foreground",
         theme.dark && "dark",
         onPhoto && "pt-on-photo",
-        safeBg?.endsWith("#live") && "pt-live",
+        (!animation || animation === "none") && safeBg?.endsWith("#live") && "pt-live",
+        animation && animation !== "none" && `pt-anim-${animation}`,
         className,
       )}
       style={{ ...(themeVars(themeId, brand) as CSSProperties), ...customBgStyle }}

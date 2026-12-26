@@ -174,10 +174,12 @@ export type Database = {
       }
       captive_portals: {
         Row: {
+          animation: string
           background_url: string | null
           enable_otp: boolean | null
           enable_voucher: boolean | null
           id: string
+          layout: string
           logo_url: string | null
           post_login_url: string | null
           primary_color: string | null
@@ -189,10 +191,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          animation?: string
           background_url?: string | null
           enable_otp?: boolean | null
           enable_voucher?: boolean | null
           id?: string
+          layout?: string
           logo_url?: string | null
           post_login_url?: string | null
           primary_color?: string | null
@@ -203,10 +207,12 @@ export type Database = {
           welcome_text?: string | null
         }
         Update: {
+          animation?: string
           background_url?: string | null
           enable_otp?: boolean | null
           enable_voucher?: boolean | null
           id?: string
+          layout?: string
           logo_url?: string | null
           post_login_url?: string | null
           primary_color?: string | null

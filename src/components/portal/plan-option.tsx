@@ -2,6 +2,7 @@ import { formatDuration } from "@/lib/duration";
 import { formatSpeed } from "@/lib/pppoe";
 import { speedBars, type PortalThemeDef } from "@/lib/portal-themes";
 import { cn } from "@/lib/utils";
+import type { PortalLayout } from "@/lib/portal-options";
 
 export interface PortalPlan {
   id: string;
@@ -20,6 +21,7 @@ interface PlanOptionProps {
   onSelect: () => void;
   /** Brand fill colour (already adjusted for the theme). */
   accent: string;
+  layout?: PortalLayout;
 }
 
 function SignalBars({ kbps, accent }: { kbps: number | null; accent: string }) {
@@ -42,13 +44,40 @@ const FOCUS =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background";
 
 /** One selectable plan. The markup differs per theme; the data and behaviour do not. */
-export function PlanOption({ theme, plan, selected, onSelect, accent }: PlanOptionProps) {
+export function PlanOption({ theme, plan, selected, onSelect, accent, layout }: PlanOptionProps) {
   const price = `KES ${Number(plan.price).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   const duration = formatDuration(plan.duration_value, plan.duration_unit);
   const speed = plan.download_kbps ? formatSpeed(plan.download_kbps) : null;
   const detail = [plan.kind === "hotspot_tv" ? "One phone + one TV" : null, duration, speed]
     .filter(Boolean)
     .join(" · ");
+
+  if (layout === "grid" || layout === "compact")
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={selected}
+        className={cn(
+          "pt-surface w-full rounded-xl border bg-card text-left text-card-foreground",
+          layout === "grid"
+            ? "flex flex-col gap-1 p-3"
+            : "flex items-center justify-between gap-3 px-3 py-2",
+          FOCUS,
+        )}
+        style={selected ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : undefined}
+      >
+        <span className="min-w-0">
+          <span className="block break-words text-sm font-semibold">{plan.name}</span>
+          <span className="block text-xs text-muted-foreground">{detail}</span>
+        </span>
+        <span
+          className={cn("shrink-0 font-bold tabular-nums", layout === "grid" && "mt-auto text-lg")}
+        >
+          {price}
+        </span>
+      </button>
+    );
   const press = { type: "button" as const, onClick: onSelect, "aria-pressed": selected };
 
   switch (theme.plan) {

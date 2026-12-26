@@ -43,6 +43,12 @@ import { normalizeMac } from "@/lib/devices";
 import { formatDuration } from "@/lib/duration";
 import { readOmadaPortalContext } from "@/lib/omada-portal";
 import { parseHotspotDestinationUrl } from "@/lib/hotspot-redirect";
+import {
+  planListClass,
+  resolveAnimation,
+  resolveLayout,
+  type PortalLayout,
+} from "@/lib/portal-options";
 import { PortalHeader } from "@/components/portal/header";
 import { PlanOption } from "@/components/portal/plan-option";
 import { PortalThemeFrame } from "@/components/portal/theme-frame";
@@ -90,6 +96,8 @@ interface PortalData {
     enable_voucher: boolean;
     enable_otp: boolean;
     theme?: string | null;
+    layout?: string | null;
+    animation?: string | null;
   } | null;
   packages: Array<{
     id: string;
@@ -348,6 +356,7 @@ function PortalPage() {
 
   return (
     <PortalThemeFrame
+      animation={resolveAnimation(data.portal?.animation)}
       themeId={themeId}
       brand={brand}
       backgroundUrl={backgroundUrl}
@@ -451,6 +460,7 @@ function PortalPage() {
               <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
               <TabsContent value="buy" className="mt-5">
                 <BuyFlow
+                  layout={resolveLayout(data.portal?.layout)}
                   slug={slug}
                   packages={data.packages.filter((plan) => plan.kind !== "pppoe")}
                   primary={primary}
@@ -582,6 +592,7 @@ function BuyFlow({
   theme,
   payeeName,
   postLoginUrl,
+  layout,
 }: {
   slug: string;
   packages: PortalData["packages"];
@@ -589,6 +600,7 @@ function BuyFlow({
   theme: PortalThemeDef;
   payeeName: string;
   postLoginUrl?: string | null;
+  layout: PortalLayout;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
@@ -661,12 +673,13 @@ function BuyFlow({
 
   return (
     <div>
-      <div className="space-y-2">
+      <div className={planListClass(layout)}>
         {packages.length === 0 && (
           <p className="text-sm text-muted-foreground">No packages available yet.</p>
         )}
         {packages.map((p) => (
           <PlanOption
+            layout={layout}
             key={p.id}
             theme={theme}
             plan={p}

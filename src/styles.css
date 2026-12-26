@@ -243,3 +243,31 @@
 }
 @keyframes pt-float { to { transform: translateY(-320px); } }
 @media (prefers-reduced-motion: reduce) { .pt-live::before { animation: none; } }
+
+/* Optional portal animations. Only transform moves, to stay cheap on low-end phones. */
+.pt-anim-lights, .pt-anim-aurora, .pt-anim-bubbles { position: relative; isolation: isolate; overflow: clip; }
+.pt-anim-lights::before, .pt-anim-aurora::before, .pt-anim-bubbles::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; inset: 0 0 -320px 0;
+}
+.pt-anim-lights::before, .pt-anim-bubbles::before { background-size: 320px 320px; animation: pt-float 24s linear infinite; }
+.pt-anim-lights::before {
+  background-image:
+    radial-gradient(circle at 20% 30%, var(--pt-accent) 0 2px, transparent 4px),
+    radial-gradient(circle at 70% 65%, rgb(255 214 130 / 0.8) 0 2px, transparent 5px),
+    radial-gradient(circle at 45% 85%, rgb(150 200 255 / 0.7) 0 1.5px, transparent 3px);
+}
+.pt-anim-bubbles::before {
+  opacity: 0.35;
+  background-image:
+    radial-gradient(circle at 25% 25%, transparent 0 14px, var(--pt-accent) 15px 16px, transparent 17px),
+    radial-gradient(circle at 75% 70%, transparent 0 26px, var(--pt-accent) 27px 28px, transparent 29px);
+}
+.pt-anim-aurora::before {
+  inset: -20%; opacity: 0.3;
+  background:
+    radial-gradient(circle at 25% 20%, var(--pt-accent), transparent 40%),
+    radial-gradient(circle at 80% 55%, #7c5cff, transparent 40%);
+  animation: pt-aurora 14s ease-in-out infinite alternate;
+}
+@keyframes pt-aurora { to { transform: translate(6%, 8%) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .portal-root::before { animation: none !important; } }

@@ -25,6 +25,14 @@ import { ThemePicker } from "@/components/portal/theme-picker";
 import { parseHotspotDestinationUrl } from "@/lib/hotspot-redirect";
 import { ImageUploader } from "@/components/portal/image-uploader";
 import {
+  PORTAL_ANIMATIONS,
+  PORTAL_LAYOUTS,
+  resolveAnimation,
+  resolveLayout,
+  type PortalAnimation,
+  type PortalLayout,
+} from "@/lib/portal-options";
+import {
   normalizeHex,
   resolveThemeId,
   PORTAL_THEMES,
@@ -160,6 +168,8 @@ function PortalSettings() {
     post_login_url: "",
     enable_voucher: true,
     enable_otp: true,
+    layout: "list" as PortalLayout,
+    animation: "none" as PortalAnimation,
   });
 
   useEffect(() => {
@@ -174,6 +184,8 @@ function PortalSettings() {
         post_login_url: data.post_login_url ?? "",
         enable_voucher: data.enable_voucher ?? true,
         enable_otp: data.enable_otp ?? true,
+        layout: resolveLayout((data as { layout?: unknown }).layout),
+        animation: resolveAnimation((data as { animation?: unknown }).animation),
       });
     }
   }, [data]);
@@ -186,7 +198,13 @@ function PortalSettings() {
       const postLoginUrl = redirectInput ? parseHotspotDestinationUrl(redirectInput) : null;
       if (redirectInput && !postLoginUrl)
         throw new Error("Enter a valid http or https destination URL.");
-      const payload = { tenant_id: tenantId, ...values, post_login_url: postLoginUrl };
+      const { layout, animation, ...rest } = values;
+      // Leave the new columns out at their defaults, so saving works before the migration runs.
+      const options: { layout?: PortalLayout; animation?: PortalAnimation } =
+        (data && "layout" in data) || layout !== "list" || animation !== "none"
+          ? { layout, animation }
+          : {};
+      const payload = { tenant_id: tenantId, ...rest, ...options, post_login_url: postLoginUrl };
       if (data?.id) {
         const { error } = await supabase.from("captive_portals").update(payload).eq("id", data.id);
         if (error) throw error;
@@ -459,6 +477,31 @@ function PortalSettings() {
               </div>
             </div>
 
+            {(
+              [
+                ["layout", "Plan layout", PORTAL_LAYOUTS],
+                ["animation", "Animation", PORTAL_ANIMATIONS],
+              ] as const
+            ).map(([key, label, options]) => (
+              <div key={key} className="space-y-2">
+                <Label>{label}</Label>
+                <div className="flex flex-wrap gap-2">
+                  {options.map(([id, name]) => (
+                    <Button
+                      key={id}
+                      type="button"
+                      size="sm"
+                      variant={form[key] === id ? "default" : "outline"}
+                      aria-pressed={form[key] === id}
+                      onClick={() => setForm((f) => ({ ...f, [key]: id }))}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+
             <Button
               onClick={() => save.mutate()}
               disabled={save.isPending}
@@ -487,6 +530,8 @@ function PortalSettings() {
                 logoUrl={form.logo_url}
                 backgroundUrl={form.background_url}
                 welcomeText={form.welcome_text}
+                layout={form.layout}
+                animation={form.animation}
                 plans={plans}
                 voucherDisabled={form.enable_voucher === false}
               />
