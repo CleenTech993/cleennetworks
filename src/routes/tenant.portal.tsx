@@ -31,6 +31,15 @@ import {
   type PortalThemeId,
 } from "@/lib/portal-themes";
 
+const BACKGROUNDS = [
+  ["night-sky", "Night sky"],
+  ["savanna-sunset", "Savanna sunset"],
+  ["highland-dawn", "Highland dawn"],
+  ["city-lights", "City lights"],
+  ["ocean", "Ocean"],
+  ["celebration", "Celebration"],
+] as const;
+
 export const Route = createFileRoute("/tenant/portal")({
   head: () => ({
     meta: [
@@ -282,6 +291,33 @@ function PortalSettings() {
               placeholder="https://example.com/wallpaper.jpg"
               tenantId={tenantId}
             />
+
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">Or pick a ready-made picture</Label>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {BACKGROUNDS.map(([file, name]) => {
+                  const url = `/portal-backgrounds/${file}.jpg`;
+                  const selected = form.background_url === url;
+                  return (
+                    <button
+                      key={file}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setForm({ ...form, background_url: url })}
+                      className={`overflow-hidden rounded-lg border-2 text-left ${selected ? "border-primary" : "border-border"}`}
+                    >
+                      <img
+                        src={url}
+                        alt=""
+                        loading="lazy"
+                        className="aspect-video w-full object-cover"
+                      />
+                      <span className="block px-2 py-1 text-xs">{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Brand Color & Presets */}
             <div className="space-y-2">

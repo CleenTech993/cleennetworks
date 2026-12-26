@@ -547,7 +547,7 @@ function PortalPage() {
                     <span className="min-w-0">
                       <span className="block font-semibold">Access code</span>
                       <span className="block text-xs font-normal text-muted-foreground">
-                        M-Pesa receipt or old voucher
+                        Receipt or voucher
                       </span>
                     </span>
                   </TabsTrigger>

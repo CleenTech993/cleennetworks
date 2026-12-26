@@ -363,6 +363,8 @@ export function safeImageUrl(url: string | null | undefined): string | null {
     return u;
   if (/^\/api\/public\/portal-image\?preset=(?:festive|new-year|tropical|ramadan|safari)$/i.test(u))
     return u;
+  // Ready-made pictures shipped with the app (public/portal-backgrounds).
+  if (/^\/portal-backgrounds\/[a-z-]+\.jpg$/.test(u)) return u;
   if (/^https?:\/\/[^\s"'<>()]+$/i.test(u)) return u;
   if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(u)) return u;
   return null;
