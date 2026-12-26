@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs } from "@/components/ui/tabs";
 import { PORTAL_THEMES, portalAccent, type PortalThemeId } from "@/lib/portal-themes";
 import { PortalHeader } from "./header";
 import { PlanOption, type PortalPlan } from "./plan-option";
 import { PortalThemeFrame } from "./theme-frame";
+import { PortalTabsList } from "./tabs-list";
 
 const SAMPLE_PLANS: PortalPlan[] = [
   {
@@ -42,11 +43,14 @@ export interface PortalPreviewProps {
   logoUrl?: string | null;
   backgroundUrl?: string | null;
   welcomeText?: string | null;
+  /** The ISP's own plans; samples are shown until there are some. */
+  plans?: PortalPlan[];
+  voucherDisabled?: boolean;
 }
 
 /**
  * The real portal chrome (same header, plan list, tabs, inputs and buttons the customer sees)
- * filled with sample plans, so what the ISP previews is what their customers get.
+ * filled with the ISP's plans, so what the ISP previews is what their customers get.
  */
 export function PortalPreview({
   themeId,
@@ -55,67 +59,67 @@ export function PortalPreview({
   logoUrl,
   backgroundUrl,
   welcomeText,
+  plans,
+  voucherDisabled,
 }: PortalPreviewProps) {
   const theme = PORTAL_THEMES[themeId];
   const accent = portalAccent(themeId, brand);
-  const [picked, setPicked] = useState("b");
+  const [picked, setPicked] = useState<string | null>(null);
 
   return (
-    <PortalThemeFrame themeId={themeId} brand={brand} backgroundUrl={backgroundUrl} className="min-h-full">
+    <PortalThemeFrame
+      themeId={themeId}
+      brand={brand}
+      backgroundUrl={backgroundUrl}
+      className="min-h-full"
+    >
       <PortalHeader
         theme={theme}
         name={name}
         logoUrl={logoUrl}
         backgroundUrl={backgroundUrl}
-        welcomeText={welcomeText || "Connect to Wi-Fi — buy, reconnect, or redeem a voucher."}
+        welcomeText={
+          welcomeText ||
+          "Connect to Wi-Fi — buy with M-Pesa, reconnect with your transaction code, or use an existing voucher."
+        }
         accent={accent}
       />
       <div className={theme.sheet ? "pt-sheet pt-6" : undefined}>
         <div className="mx-auto max-w-md px-4 pb-10">
-          <Tabs defaultValue="buy">
-            <TabsList className="grid w-full grid-cols-5">
-              <TabsTrigger className="px-1 text-xs sm:text-sm" value="buy">
-                Buy
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs sm:text-sm" value="reconnect">
-                Reconnect
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs sm:text-sm" value="status">
-                Status
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs sm:text-sm" value="voucher">
-                Voucher
-              </TabsTrigger>
-              <TabsTrigger className="px-1 text-xs sm:text-sm" value="tv">
-                TV
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <div className="mt-4 space-y-2">
-            {SAMPLE_PLANS.map((p) => (
-              <PlanOption
-                key={p.id}
-                theme={theme}
-                plan={p}
-                selected={picked === p.id}
-                onSelect={() => setPicked(p.id)}
-                accent={accent}
+          <section className="pt-surface rounded-2xl border bg-card p-4">
+            <Tabs defaultValue="buy">
+              <PortalTabsList phone voucherDisabled={voucherDisabled} />
+            </Tabs>
+            <div className="mt-4 space-y-2">
+              {(plans?.length ? plans : SAMPLE_PLANS).map((p) => (
+                <PlanOption
+                  key={p.id}
+                  theme={theme}
+                  plan={p}
+                  selected={picked === p.id}
+                  onSelect={() => setPicked(p.id)}
+                  accent={accent}
+                />
+              ))}
+            </div>
+            <div className="mt-5">
+              <Label htmlFor={`pv-phone-${themeId}`}>M-Pesa phone</Label>
+              <Input
+                id={`pv-phone-${themeId}`}
+                inputMode="tel"
+                placeholder="07XXXXXXXX"
+                className="mt-1"
+                readOnly
               />
-            ))}
-          </div>
-          <div className="mt-5">
-            <Label htmlFor={`pv-phone-${themeId}`}>M-Pesa phone</Label>
-            <Input
-              id={`pv-phone-${themeId}`}
-              inputMode="tel"
-              placeholder="07XXXXXXXX"
-              className="mt-1"
-              readOnly
-            />
-          </div>
-          <Button type="button" className="pt-btn mt-4 w-full" style={{ backgroundColor: accent }}>
-            Pay with M-Pesa
-          </Button>
+            </div>
+            <Button
+              type="button"
+              className="pt-btn mt-4 w-full"
+              style={{ backgroundColor: accent }}
+            >
+              Pay with M-Pesa
+            </Button>
+          </section>
         </div>
       </div>
     </PortalThemeFrame>

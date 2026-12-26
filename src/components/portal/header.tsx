@@ -39,7 +39,7 @@ export function PortalHeader({
   switch (theme.header) {
     case "left":
       return (
-        <header className="mx-auto max-w-md px-4 pb-6 pt-10">
+        <header className="pt-bare-header mx-auto max-w-md px-4 pb-6 pt-10">
           <div className="flex items-center gap-3">
             {mark("h-11 w-11 shrink-0 rounded-lg object-contain")}
             <h1 className="pt-heading text-2xl font-semibold tracking-tight">{name}</h1>
@@ -119,7 +119,7 @@ export function PortalHeader({
 
     case "plain":
       return (
-        <header className="mx-auto max-w-md px-4 pb-4 pt-8">
+        <header className="pt-bare-header mx-auto max-w-md px-4 pb-4 pt-8">
           <h1 className="pt-heading text-xl font-bold">{name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{welcome}</p>
           <div
@@ -134,7 +134,7 @@ export function PortalHeader({
       // Unchanged from before themes existed (Classic and Ticket).
       return (
         <header
-          className="px-4 py-10"
+          className="pt-bare-header px-4 py-10"
           style={{ background: `linear-gradient(160deg, ${accent}22, transparent 60%)` }}
         >
           <div className="mx-auto max-w-md text-center">

@@ -21,14 +21,14 @@ export function PortalThemeFrame({
 }) {
   const theme = PORTAL_THEMES[themeId];
   const safeBg = safeImageUrl(backgroundUrl);
-  const customBgStyle: CSSProperties =
-    safeBg && (themeId === "custom" || !theme.sheet)
-      ? {
-          backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.65)), url("${safeBg}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }
-      : {};
+  const onPhoto = Boolean(safeBg) && (themeId === "custom" || !theme.sheet);
+  const customBgStyle: CSSProperties = onPhoto
+    ? {
+        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.65)), url("${safeBg}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : {};
 
   return (
     <div
@@ -36,6 +36,7 @@ export function PortalThemeFrame({
       className={cn(
         "portal-root bg-background text-foreground",
         theme.dark && "dark",
+        onPhoto && "pt-on-photo",
         safeBg?.endsWith("#live") && "pt-live",
         className,
       )}

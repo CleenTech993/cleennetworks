@@ -133,6 +133,23 @@ function PortalSettings() {
     },
   });
 
+  // Same filter and order as the live portal (api/public/portal.$slug).
+  const { data: plans } = useQuery({
+    queryKey: ["portal-preview-plans", tenantId],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("packages")
+        .select("id,name,price,duration_value,duration_unit,download_kbps")
+        .eq("tenant_id", tenantId!)
+        .eq("active", true)
+        .in("kind", ["hotspot", "voucher", "hotspot_tv"])
+        .order("price");
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const [form, setForm] = useState({
     theme: "classic" as PortalThemeId,
     primary_color: "#0ea5e9",
@@ -470,6 +487,8 @@ function PortalSettings() {
                 logoUrl={form.logo_url}
                 backgroundUrl={form.background_url}
                 welcomeText={form.welcome_text}
+                plans={plans}
+                voucherDisabled={form.enable_voucher === false}
               />
             </div>
           </div>

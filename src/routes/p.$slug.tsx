@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
-  Activity,
   Bell,
   CheckCircle2,
   ChevronDown,
@@ -17,7 +16,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smartphone,
-  Ticket,
   Tv,
   Wifi,
 } from "lucide-react";
@@ -48,6 +46,7 @@ import { parseHotspotDestinationUrl } from "@/lib/hotspot-redirect";
 import { PortalHeader } from "@/components/portal/header";
 import { PlanOption } from "@/components/portal/plan-option";
 import { PortalThemeFrame } from "@/components/portal/theme-frame";
+import { PortalTabsList } from "@/components/portal/tabs-list";
 import {
   PORTAL_THEMES,
   portalAccent,
@@ -501,69 +500,7 @@ function PortalPage() {
                 <p className="text-sm text-muted-foreground">Pick an option below to continue.</p>
               </div>
               <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-3">
-                  <TabsTrigger
-                    className="h-auto min-h-14 justify-start gap-2 rounded-xl border bg-background px-3 py-2.5 text-left data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    value="buy"
-                  >
-                    <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">Buy Wi-Fi</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        New plan
-                      </span>
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger
-                    className="h-auto min-h-14 justify-start gap-2 rounded-xl border bg-background px-3 py-2.5 text-left data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    value="reconnect"
-                  >
-                    <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">Reconnect</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        Paid access
-                      </span>
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger
-                    className="h-auto min-h-14 justify-start gap-2 rounded-xl border bg-background px-3 py-2.5 text-left data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    value="status"
-                  >
-                    <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">Check status</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        Active plan
-                      </span>
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger
-                    className="h-auto min-h-14 justify-start gap-2 rounded-xl border bg-background px-3 py-2.5 text-left data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    value="voucher"
-                    disabled={data.portal?.enable_voucher === false}
-                  >
-                    <Ticket className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">Access code</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        Receipt or voucher
-                      </span>
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger
-                    className="h-auto min-h-14 justify-start gap-2 rounded-xl border bg-background px-3 py-2.5 text-left data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                    value="tv"
-                  >
-                    <Tv className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">TV access</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        Register a TV
-                      </span>
-                    </span>
-                  </TabsTrigger>
-                </TabsList>
+                <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
                 <TabsContent value="buy" className="mt-5">
                   <BuyFlow
                     slug={slug}
@@ -604,7 +541,7 @@ function PortalPage() {
           </div>
 
           {data.portal?.terms_text && (
-            <p className="mt-6 text-center text-xs text-muted-foreground whitespace-pre-line">
+            <p className="pt-bare-text mt-6 text-center text-xs text-muted-foreground whitespace-pre-line">
               {data.portal.terms_text}
             </p>
           )}

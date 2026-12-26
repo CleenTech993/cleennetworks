@@ -4,7 +4,8 @@
 @import "@fontsource-variable/bricolage-grotesque";
 @import "@fontsource-variable/instrument-sans";
 
-@custom-variant dark (&:is(.dark *));
+/* A light captive-portal theme stays light even inside the dark console (preview). */
+@custom-variant dark (&:is(.dark *):not(.portal-root:not(.dark), .portal-root:not(.dark) *));
 
 /* Plain @theme so these are emitted as real CSS variables (preflight reads --font-sans). */
 @theme {
@@ -52,7 +53,8 @@
 }
 
 /* Palette: cool slate surfaces, navy chrome and blue actions. */
-:root {
+:root,
+.portal-root:not(.dark) {
   --radius: 0.5rem;
   --background: oklch(0.98 0.0027 258);
   --foreground: oklch(0.22 0.03 258);
@@ -164,6 +166,11 @@
    ========================================================================== */
 .portal-root { font-family: var(--pt-font-body, inherit); }
 .portal-root.dark { color-scheme: dark; }
+.portal-root:not(.dark) { color-scheme: light; }
+
+/* Text sitting directly on a background picture, which is always darkened. */
+.pt-on-photo .pt-bare-header, .pt-on-photo .pt-bare-text { color: #fff; }
+.pt-on-photo .pt-bare-header p, .pt-on-photo .pt-bare-text { color: rgb(255 255 255 / 0.85); }
 .portal-root .pt-heading { font-family: var(--pt-font-head, inherit); }
 .portal-root .pt-mono { font-family: var(--pt-font-mono, ui-monospace, monospace); }
 
