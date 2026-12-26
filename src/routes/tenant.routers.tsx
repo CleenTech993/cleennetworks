@@ -7,10 +7,7 @@ import {
   Copy,
   Router as RouterIcon,
   Trash2,
-  Globe,
   Wifi,
-  Cpu,
-  HardDrive,
   Thermometer,
   Activity,
   Check,
@@ -19,7 +16,7 @@ import {
   Pencil,
   Sparkles,
 } from "lucide-react";
-import { PageHeader, EmptyState } from "@/components/dashboard-shell";
+import { PageHeader, EmptyState, StatCard } from "@/components/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -451,6 +448,30 @@ function RoutersPage() {
         />
       ) : (
         <div className="space-y-5">
+          <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <StatCard label="Devices" value={routers.length} />
+            <StatCard
+              label="Online"
+              tone="text-success"
+              value={routers.filter((r) => isRouterLive(r)).length}
+            />
+            <StatCard
+              label="Offline"
+              tone="text-destructive"
+              value={routers.filter((r) => r.status !== "pending" && !isRouterLive(r)).length}
+            />
+            <StatCard
+              label="Connected clients"
+              tone="text-primary"
+              value={routers.reduce(
+                (n, r) =>
+                  r.management_method === "chain_neighbor"
+                    ? n
+                    : n + (r.connected_clients_count ?? 0),
+                0,
+              )}
+            />
+          </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div
               className="flex flex-wrap items-center gap-2"
@@ -511,7 +532,7 @@ function RoutersPage() {
               return (
                 <div
                   key={r.id}
-                  className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:border-primary/25 hover:shadow-md sm:p-5"
+                  className={`rounded-lg border border-l-4 bg-card p-4 sm:p-5 ${live ? "border-l-success" : "border-l-destructive"}`}
                 >
                   {/* Header row: Status, Identity & Quick Actions */}
                   <div className="flex flex-col gap-4 border-b border-border/50 pb-4 xl:flex-row xl:items-center xl:justify-between">
@@ -744,116 +765,33 @@ function RoutersPage() {
                     <OmadaControllerSetup routerId={r.id} />
                   )}
 
-                  {/* Professional Network & IP Address Ribbon */}
-                  <div className="my-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                    {/* WAN IP Card */}
-                    <div className="flex min-h-16 items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Globe className="h-4 w-4 text-primary shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
-                            WAN IP
-                          </p>
-                          <p className="truncate font-mono text-sm font-medium text-foreground">
-                            {primaryIp ?? "Pending IP"}
-                          </p>
-                        </div>
-                      </div>
-                      {primaryIp && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(primaryIp);
-                            toast.success("WAN IP copied");
-                          }}
-                          className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition-colors"
-                          title="Copy WAN IP"
-                        >
-                          <Copy className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
+                  {!live && parent && r.management_method === "chain_neighbor" && (
+                    <p className="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+                      {parent.name} can’t reach this device{r.lan_ip ? ` at ${r.lan_ip}` : ""}.
+                      Check its power and cable, and that its IP address is on {parent.name}’s
+                      network.
+                    </p>
+                  )}
 
-                    {/* LAN Gateway IP Card */}
-                    <div className="flex min-h-16 items-center justify-between rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Wifi className="h-4 w-4 text-emerald-500 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
-                            LAN Gateway
-                          </p>
-                          <p className="truncate font-mono text-sm font-medium text-foreground">
-                            {r.lan_ip ?? "10.5.50.1"}
-                          </p>
-                        </div>
+                  <dl className="my-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+                    {(r.vendor === "mikrotik"
+                      ? [
+                          ["WAN IP", primaryIp ?? "Pending"],
+                          ["LAN gateway", r.lan_ip ?? "10.5.50.1"],
+                          ["CPU load", `${r.cpu_load ?? r.cpu_usage ?? "—"}%`],
+                          ["RAM usage", ramPct != null ? `${ramPct}%` : "—"],
+                        ]
+                      : [
+                          ["IP address", r.lan_ip ?? primaryIp ?? "Not set"],
+                          ["MAC address", r.mac_address ?? "Not set"],
+                        ]
+                    ).map(([label, value]) => (
+                      <div key={label} className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className="mt-0.5 truncate font-mono text-sm font-medium">{value}</dd>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(r.lan_ip ?? "10.5.50.1");
-                          toast.success("LAN Gateway IP copied");
-                        }}
-                        className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition-colors"
-                        title="Copy LAN IP"
-                      >
-                        <Copy className="h-3 w-3" />
-                      </button>
-                    </div>
-
-                    {/* CPU Load Metric */}
-                    <div className="flex min-h-16 items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
-                      <Cpu className="h-4 w-4 text-amber-500 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
-                            CPU Load
-                          </p>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                            {r.cpu_load ?? r.cpu_usage ?? "—"}%
-                          </span>
-                        </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              (r.cpu_load ?? r.cpu_usage ?? 0) > 80
-                                ? "bg-rose-500"
-                                : (r.cpu_load ?? r.cpu_usage ?? 0) > 50
-                                  ? "bg-amber-500"
-                                  : "bg-emerald-500"
-                            }`}
-                            style={{ width: `${Math.min(100, r.cpu_load ?? r.cpu_usage ?? 0)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* RAM Usage Metric */}
-                    <div className="flex min-h-16 items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-3">
-                      <HardDrive className="h-4 w-4 text-sky-500 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between">
-                          <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
-                            RAM Usage
-                          </p>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                            {ramPct != null ? `${ramPct}%` : "—"}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              (ramPct ?? 0) > 85
-                                ? "bg-rose-500"
-                                : (ramPct ?? 0) > 70
-                                  ? "bg-amber-500"
-                                  : "bg-sky-500"
-                            }`}
-                            style={{ width: `${Math.min(100, ramPct ?? 0)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    ))}
+                  </dl>
 
                   {/* Bottom telemetry strip */}
                   <div className="flex flex-col gap-3 border-t border-border/50 pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">

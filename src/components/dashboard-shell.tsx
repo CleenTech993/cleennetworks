@@ -58,7 +58,10 @@ function NavList({
           <p className="mt-2 pl-[38px] text-xs text-sidebar-foreground/60">{subtitle}</p>
         )}
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main">
+      <nav
+        className="flex-1 space-y-1 overflow-y-auto px-3 py-4 [scrollbar-color:var(--color-sidebar-accent)_transparent] [scrollbar-width:thin]"
+        aria-label="Main"
+      >
         {nav.map((item) => {
           if (item.group && renderedGroups.has(item.group)) return null;
           if (item.group) renderedGroups.add(item.group);
