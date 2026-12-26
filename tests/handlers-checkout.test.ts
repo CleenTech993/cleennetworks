@@ -4,6 +4,7 @@ import { call, json } from "./helpers/call";
 import { freshIp, h } from "./helpers/setup";
 
 const darajaMock = vi.hoisted(() => ({
+  query: vi.fn(async (): Promise<{ resultCode: string | null }> => ({ resultCode: null })),
   start: vi.fn(async () => ({ checkoutRequestId: "", merchantRequestId: "" })),
 }));
 
@@ -12,7 +13,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     return h.db;
   },
 }));
-vi.mock("@/lib/daraja.server", () => ({ startDarajaStkPush: darajaMock.start }));
+vi.mock("@/lib/daraja.server", () => ({
+  startDarajaStkPush: darajaMock.start,
+  queryDarajaStkPush: darajaMock.query,
+}));
 vi.mock("@tanstack/react-start/server", () => ({ getRequestHost: () => "portal.test" }));
 
 import { Route } from "@/routes/api/public/portal/$slug/checkout";
@@ -266,20 +270,40 @@ describe("checkout", () => {
     expect(h.db.rows("payments")[0].status).toBe("failed");
   });
 
-  it("reuses an active prompt for the same phone instead of sending a duplicate", async () => {
+  it("does not send a second prompt within a minute", async () => {
     const darajaSpy = daraja();
     const ip = freshIp();
-    const first = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
-    const firstBody = await json(first);
+    await checkout({ packageId: PKG, phone: "0712345678" }, ip);
     advance(1_000);
     const second = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
-    const secondBody = await json(second);
 
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(200);
-    expect(secondBody.paymentId).toBe(firstBody.paymentId);
+    expect(second.status).toBe(409);
     expect(darajaSpy).toHaveBeenCalledTimes(1);
     expect(h.db.rows("payments")).toHaveLength(1);
+  });
+
+  it("sends a new prompt after a minute while the first is still unanswered", async () => {
+    const darajaSpy = daraja();
+    const ip = freshIp();
+    await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+    advance(61_000);
+    const second = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+
+    expect(second.status).toBe(200);
+    expect(darajaSpy).toHaveBeenCalledTimes(2);
+    expect(h.db.rows("payments").map((row) => row.status)).toEqual(["pending", "pending"]);
+  });
+
+  it("does not charge again when the earlier prompt was paid", async () => {
+    const darajaSpy = daraja();
+    const ip = freshIp();
+    await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+    advance(61_000);
+    darajaMock.query.mockResolvedValueOnce({ resultCode: "0" });
+    const second = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+
+    expect(second.status).toBe(409);
+    expect(darajaSpy).toHaveBeenCalledTimes(1);
   });
 
   it("expires an old pending prompt and starts a fresh attempt", async () => {

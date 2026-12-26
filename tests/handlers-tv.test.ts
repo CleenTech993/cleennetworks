@@ -12,7 +12,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     return h.db;
   },
 }));
-vi.mock("@/lib/daraja.server", () => ({ startDarajaStkPush: darajaMock.start }));
+vi.mock("@/lib/daraja.server", () => ({
+  startDarajaStkPush: darajaMock.start,
+  queryDarajaStkPush: async () => ({ resultCode: null }),
+}));
 vi.mock("@tanstack/react-start/server", () => ({ getRequestHost: () => "portal.test" }));
 
 import { Route } from "@/routes/api/public/portal/$slug/tv";
@@ -227,6 +230,10 @@ describe("smart TV registration", () => {
     const ip = freshIp();
     const statuses: number[] = [];
     for (let i = 0; i < 8; i++) {
+      // A phone gets one prompt a minute, so age the earlier ones.
+      for (const row of h.db.rows("payments")) {
+        row.created_at = new Date(Date.now() - 61_000).toISOString();
+      }
       statuses.push(
         (await register(valid({ mac: `AA:BB:CC:DD:EE:${(i + 16).toString(16)}` }), ip)).status,
       );

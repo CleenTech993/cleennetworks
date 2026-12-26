@@ -9,6 +9,7 @@ import {
   tenantServiceRestrictionMessage,
 } from "@/lib/platform-billing.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
+import { pendingPromptBlock } from "@/lib/stk-retry.server";
 import { isValidKenyanMobile } from "@/lib/phone";
 import { portalMaintenanceBlock } from "@/lib/maintenance.server";
 import { normalizeMac } from "@/lib/tv";
@@ -210,82 +211,8 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
             return Response.json({ error: "Could not start the payment." }, { status: 500 });
           }
 
-          const { data: activePayment, error: activePaymentError } = await supabaseAdmin
-            .from("payments")
-            .select("id,package_id,tv_device_id,customer_id")
-            .eq("tenant_id", tenant.id)
-            .eq("phone", phone)
-            .eq("status", "pending")
-            .gte("created_at", staleBefore)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          if (activePaymentError) {
-            console.error("Could not check for an active STK payment", activePaymentError);
-            return Response.json({ error: "Could not start the payment." }, { status: 500 });
-          }
-          if (activePayment && Boolean(activePayment.customer_id)) {
-            return Response.json(
-              {
-                error:
-                  "A payment prompt is already active for this number. Complete it or wait for it to expire.",
-              },
-              { status: 409 },
-            );
-          }
-          if (activePayment && activePayment.package_id !== pkg.id) {
-            return Response.json(
-              {
-                error:
-                  "A payment prompt is already active for this number. Complete it or wait for it to expire.",
-              },
-              { status: 409 },
-            );
-          }
-          if (activePayment?.tv_device_id && pkg.kind !== "hotspot_tv") {
-            return Response.json(
-              {
-                error:
-                  "A payment prompt is already active for this number. Complete it or wait for it to expire.",
-              },
-              { status: 409 },
-            );
-          }
-          if (activePayment && parsed.data.omadaContext) {
-            const { data: activeOmadaJob, error: activeJobError } = await supabaseAdmin
-              .from("omada_authorization_jobs")
-              .select(
-                "context_kind,client_mac,ap_mac,gateway_mac,ssid_name,radio_id,vlan_id,site_name,redirect_url",
-              )
-              .eq("payment_id", activePayment.id)
-              .eq("tenant_id", tenant.id)
-              .maybeSingle();
-            if (activeJobError) {
-              console.error("Could not verify active Omada payment context", activeJobError);
-              return Response.json({ error: "Could not start the payment." }, { status: 500 });
-            }
-            const context = parsed.data.omadaContext;
-            const sameContext =
-              activeOmadaJob?.context_kind === context.kind &&
-              activeOmadaJob.client_mac === context.clientMac &&
-              activeOmadaJob.site_name === context.siteName &&
-              activeOmadaJob.redirect_url === context.redirectUrl &&
-              (context.kind === "eap"
-                ? activeOmadaJob.ap_mac === context.apMac &&
-                  activeOmadaJob.ssid_name === context.ssidName &&
-                  activeOmadaJob.radio_id === context.radioId
-                : activeOmadaJob.gateway_mac === context.gatewayMac &&
-                  activeOmadaJob.vlan_id === context.vlanId);
-            if (!sameContext) {
-              return Response.json(
-                {
-                  error:
-                    "A payment prompt is already active. Complete it or wait for it to expire before trying again.",
-                },
-                { status: 409 },
-              );
-            }
-          }
+          const blocked = await pendingPromptBlock(tenant.id, phone, staleBefore);
+          if (blocked) return Response.json({ error: blocked }, { status: 409 });
 
           let tvDeviceId: string | undefined;
           if (pkg.kind === "hotspot_tv" && tvMac) {
@@ -311,16 +238,6 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
                 { status: 403 },
               );
             }
-            if (activePayment && activePayment.tv_device_id !== existingTv?.id) {
-              return Response.json(
-                {
-                  error:
-                    "A payment prompt is already active for this number. Complete it or wait for it to expire.",
-                },
-                { status: 409 },
-              );
-            }
-
             if (existingTv) {
               const { error: tvUpdateError } = await supabaseAdmin
                 .from("tv_devices")
@@ -349,13 +266,6 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
               }
               tvDeviceId = createdTv.id;
             }
-          }
-
-          if (activePayment) {
-            return Response.json({
-              paymentId: activePayment.id,
-              message: "A payment prompt is already active for this number.",
-            });
           }
 
           const { data: pay, error: payErr } = await supabaseAdmin

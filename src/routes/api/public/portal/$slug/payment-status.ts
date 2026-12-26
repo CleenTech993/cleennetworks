@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { queryDarajaStkPush } from "@/lib/daraja.server";
+import { isFinalStkFailure, stkFailureReason } from "@/lib/stk-result";
 import { markPaymentFailed, settlePayment } from "@/lib/payment-settle.server";
 import { rateLimit } from "@/lib/rate-limit.server";
 import { processOmadaAuthorization } from "@/lib/omada-authorization.server";
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
         const { data: pay, error: paymentError } = await supabaseAdmin
           .from("payments")
           .select(
-            "id,status,provider,checkout_request_id,customer_id,package_id,phone,amount,tv_device_id,expires_at,created_at,mpesa_receipt,voucher_code,manual_mpesa_receipt,manual_verification_status,manual_verification_error",
+            "id,status,provider,checkout_request_id,customer_id,package_id,phone,amount,tv_device_id,expires_at,created_at,mpesa_receipt,voucher_code,manual_mpesa_receipt,manual_verification_status,manual_verification_error,raw_callback",
           )
           .eq("id", id)
           .eq("tenant_id", tenant.id)
@@ -50,6 +51,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
         let currentReceipt = pay.mpesa_receipt;
         let currentVoucher = pay.voucher_code;
         let confirmedAwaitingReceipt = false;
+        let currentRaw: unknown = pay.raw_callback;
         if (pay.status === "pending" && pay.provider === "daraja" && pay.checkout_request_id) {
           const canReconcile = rateLimit(`payment-reconcile:${tenant.id}:${pay.id}`, 1, 15_000);
           let reconcileFailed = false;
@@ -106,7 +108,8 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
                 }
               } else if (
                 verification.resultCode !== null &&
-                Date.now() - Date.parse(pay.created_at) >= STK_RESULT_GRACE_MS
+                (isFinalStkFailure(verification.resultCode) ||
+                  Date.now() - Date.parse(pay.created_at) >= STK_RESULT_GRACE_MS)
               ) {
                 await markPaymentFailed(pay.id, {
                   source: "daraja_stk_query",
@@ -136,7 +139,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
           if (canReconcile) {
             const { data: refreshed, error: refreshError } = await supabaseAdmin
               .from("payments")
-              .select("status,mpesa_receipt,voucher_code")
+              .select("status,mpesa_receipt,voucher_code,raw_callback")
               .eq("id", pay.id)
               .eq("tenant_id", tenant.id)
               .maybeSingle();
@@ -148,13 +151,15 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
               currentStatus = refreshed.status;
               currentReceipt = refreshed.mpesa_receipt;
               currentVoucher = refreshed.voucher_code;
+              currentRaw = refreshed.raw_callback;
             }
           }
         }
 
         let omadaAuthorization:
-          | Awaited<ReturnType<typeof processOmadaAuthorization>>
-          | { status: "not_required" } = { status: "not_required" };
+          Awaited<ReturnType<typeof processOmadaAuthorization>> | { status: "not_required" } = {
+          status: "not_required",
+        };
         if (currentStatus === "success") {
           try {
             omadaAuthorization = await processOmadaAuthorization(pay.id, tenant.id);
@@ -195,6 +200,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
           {
             id: pay.id,
             status: currentStatus,
+            failureReason: currentStatus === "failed" ? stkFailureReason(currentRaw) : null,
             mpesa_receipt: currentReceipt,
             voucher_code: currentVoucher,
             receipt_pending: confirmedAwaitingReceipt && !currentReceipt,

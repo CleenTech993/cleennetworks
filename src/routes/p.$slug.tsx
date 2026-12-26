@@ -943,6 +943,12 @@ function PaymentWaiting({
   onChangePhone?: () => void;
 }) {
   const [status, setStatus] = useState<string>("pending");
+  const [failureReason, setFailureReason] = useState<string | null>(null);
+  const [canResend, setCanResend] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCanResend(true), 60_000);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [accessCode, setAccessCode] = useState<string | null>(null);
   const [receiptCode, setReceiptCode] = useState(false);
   const [receiptPending, setReceiptPending] = useState(false);
@@ -981,6 +987,7 @@ function PaymentWaiting({
           const json = await res.json();
           if (!active) return;
           setStatus(json.status);
+          setFailureReason(typeof json.failureReason === "string" ? json.failureReason : null);
           setReceiptPending(json.receipt_pending === true);
           setManualPayment(json.manualPayment ?? null);
           setManualPaymentDetailsUnavailable(json.manualPaymentDetailsUnavailable === true);
@@ -1261,7 +1268,8 @@ function PaymentWaiting({
       <div className="pt-surface rounded-xl border bg-card p-6 text-center">
         <p className="font-medium">Payment failed</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          The M-Pesa payment to {payeeName} was not completed. Check the phone number and try again.
+          {failureReason ?? `The M-Pesa payment to ${payeeName} was not completed.`} You can try
+          again.
         </p>
         {manualPayment && (
           <div className="mt-5 space-y-3 rounded-lg border bg-muted/20 p-4 text-left">
@@ -1375,6 +1383,22 @@ function PaymentWaiting({
           ? "M-Pesa confirms the payment. We’re waiting for the verified transaction code before enabling Wi-Fi access."
           : "Approve the prompt on your phone. We’ll keep checking until M-Pesa confirms payment or reports the request cancelled or failed."}
       </p>
+      {canResend && !receiptPending && onTryAgain && (
+        <div className="mt-4 space-y-2">
+          <p className="text-xs text-muted-foreground">
+            No prompt, or the network is slow? If you already received an M-Pesa confirmation, do
+            not pay again.
+          </p>
+          <Button className="w-full" variant="outline" disabled={retrying} onClick={onTryAgain}>
+            {retrying ? "Sending prompt…" : "Send the prompt again"}
+          </Button>
+          {onChangePhone && (
+            <Button className="w-full" variant="ghost" onClick={onChangePhone}>
+              Change phone number
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

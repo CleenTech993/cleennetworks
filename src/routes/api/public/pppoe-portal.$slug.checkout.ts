@@ -4,6 +4,7 @@ import { appHost } from "@/lib/app-host.server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
+import { pendingPromptBlock } from "@/lib/stk-retry.server";
 import { isValidKenyanMobile } from "@/lib/phone";
 import { normalizePhone } from "@/lib/mpesa.server";
 import { readPppoePortalSession } from "@/lib/pppoe-portal.server";
@@ -157,7 +158,7 @@ export const Route = createFileRoute("/api/public/pppoe-portal/$slug/checkout")(
         }
         const { data: activePayment, error: activePaymentError } = await supabaseAdmin
           .from("payments")
-          .select("id,package_id")
+          .select("id,package_id,status")
           .eq("tenant_id", tenant.id)
           .eq("customer_id", customer.id)
           .in("status", ["pending", "processing"])
@@ -169,7 +170,8 @@ export const Route = createFileRoute("/api/public/pppoe-portal/$slug/checkout")(
           console.error("Could not check active PPPoE payment", activePaymentError);
           return Response.json({ error: "Could not start payment." }, { status: 503 });
         }
-        if (activePayment) {
+        // Invoice payments allow only one open attempt, and a payment being applied is not retried.
+        if (activePayment && (invoice || activePayment.status === "processing")) {
           if (activePayment.package_id === pkg.id) {
             return Response.json({
               paymentId: activePayment.id,
@@ -180,6 +182,16 @@ export const Route = createFileRoute("/api/public/pppoe-portal/$slug/checkout")(
             { error: "A payment prompt is already active. Complete it or wait for it to expire." },
             { status: 409 },
           );
+        }
+        if (activePayment) {
+          let blocked: string | null;
+          try {
+            blocked = await pendingPromptBlock(tenant.id, phone, staleBefore);
+          } catch (error) {
+            console.error("Could not check earlier PPPoE prompts", error);
+            return Response.json({ error: "Could not start payment." }, { status: 503 });
+          }
+          if (blocked) return Response.json({ error: blocked }, { status: 409 });
         }
 
         if (

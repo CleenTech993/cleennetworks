@@ -5,6 +5,7 @@ import { appHost } from "@/lib/app-host.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizePhone } from "@/lib/mpesa.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
+import { pendingPromptBlock } from "@/lib/stk-retry.server";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit.server";
 import { isRandomizedMac, normalizeMac } from "@/lib/tv";
 import {
@@ -129,6 +130,19 @@ export const Route = createFileRoute("/api/public/portal/$slug/tv")({
         const phone = normalizePhone(parsed.data.phone);
         const now = new Date().toISOString();
 
+        let blocked: string | null;
+        try {
+          blocked = await pendingPromptBlock(
+            tenant.id,
+            phone,
+            new Date(Date.now() - 10 * 60_000).toISOString(),
+          );
+        } catch (error) {
+          console.error("tv checkout: could not check earlier prompts", error);
+          return Response.json({ error: "Could not start the payment." }, { status: 500 });
+        }
+        if (blocked) return Response.json({ error: blocked }, { status: 409 });
+
         // Register the device, or update the existing one. Never touch status/expires_at of an
         // existing device here: a renewal must not switch off a TV that is still paid up.
         // A renewal must come from the number the TV was registered with, so someone who only
@@ -227,7 +241,10 @@ export const Route = createFileRoute("/api/public/portal/$slug/tv")({
             })
             .eq("id", pay.id);
           if (checkoutReferenceError) {
-            console.error("Could not save TV payment status access reference", checkoutReferenceError);
+            console.error(
+              "Could not save TV payment status access reference",
+              checkoutReferenceError,
+            );
             return Response.json(
               { error: "The payment prompt may be active. Please wait before trying again." },
               { status: 503 },

@@ -141,11 +141,19 @@ describe("captive portal payment status recovery", () => {
     expect(h.db.rows("vouchers")).toHaveLength(0);
   });
 
-  it("keeps waiting for a Daraja failure result during the prompt response window", async () => {
-    darajaMock.query.mockResolvedValue({
-      resultCode: "1032",
-      resultDescription: "cancelled",
+  it("reports a cancelled prompt straight away", async () => {
+    darajaMock.query.mockResolvedValue({ resultCode: "1032", resultDescription: "cancelled" });
+
+    const response = await send();
+
+    expect(await json(response)).toMatchObject({
+      status: "failed",
+      failureReason: "You cancelled the M-Pesa request.",
     });
+  });
+
+  it("keeps waiting when M-Pesa could not reach the phone yet", async () => {
+    darajaMock.query.mockResolvedValue({ resultCode: "1037", resultDescription: "timeout" });
 
     const response = await send();
 
