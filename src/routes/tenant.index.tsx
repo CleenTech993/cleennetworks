@@ -19,6 +19,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { getTenantServiceStatus } from "@/lib/tenant-service.functions";
 import {
   Area,
   AreaChart,
@@ -155,6 +156,14 @@ function Overview() {
     refetchInterval: 10_000,
   });
 
+  // Same cache key as the settings form, so saving credentials updates this at once.
+  const { data: serviceStatus } = useQuery({
+    queryKey: ["tenant-service-status"],
+    queryFn: () => getTenantServiceStatus(),
+    enabled: isAdmin,
+  });
+  const mpesaConfigured = serviceStatus?.mpesaConfigured ?? false;
+
   const steps = useMemo(
     () => [
       {
@@ -172,14 +181,14 @@ function Overview() {
         cta: "Create package",
       },
       {
-        done: false,
+        done: mpesaConfigured,
         title: "Add your M-Pesa details",
         body: "Enter your paybill or till so customers can pay you.",
         to: "/tenant/settings",
         cta: "Open settings",
       },
     ],
-    [data],
+    [data, mpesaConfigured],
   );
 
   const remaining = steps.filter((s) => !s.done).length;
