@@ -85,10 +85,10 @@ export function PortalPreview({
         accent={accent}
       />
       <div className={theme.sheet ? "pt-sheet pt-6" : undefined}>
-        <div className="mx-auto max-w-md px-4 pb-10">
+        <div className="mx-auto max-w-xl px-4 pb-10">
           <section className="pt-surface rounded-2xl border bg-card p-4">
             <Tabs defaultValue="buy">
-              <PortalTabsList phone voucherDisabled={voucherDisabled} />
+              <PortalTabsList voucherDisabled={voucherDisabled} />
             </Tabs>
             <div className="mt-4 space-y-2">
               {(plans?.length ? plans : SAMPLE_PLANS).map((p) => (

@@ -366,7 +366,7 @@ function PortalPage() {
       />
 
       <div className={theme.sheet ? "pt-sheet pt-6" : undefined}>
-        <div className="mx-auto max-w-5xl px-4 pb-12">
+        <div className="mx-auto max-w-xl px-4 pb-12">
           {data.maintenance.map((maintenance) => (
             <section
               key={maintenance.id}
@@ -412,133 +412,99 @@ function PortalPage() {
               </div>
             </section>
           ))}
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start">
-            <section className="pt-surface rounded-2xl border bg-card p-5 sm:p-6">
-              <div className="flex items-center gap-3">
-                <div
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"
-                  style={{ backgroundColor: `${primary}20`, color: primary }}
-                >
-                  {autoReconnectStatus === "checking" || autoReconnectStatus === "reconnecting" ? (
-                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                  ) : autoReconnectStatus === "connected" ? (
-                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                  ) : (
-                    <Wifi className="h-5 w-5" aria-hidden="true" />
-                  )}
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold">Your Wi-Fi connection</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {autoReconnectStatus === "checking"
-                      ? "Checking your connection…"
-                      : autoReconnectStatus === "connected"
-                        ? "You’re connected"
-                        : autoReconnectStatus === "reconnecting"
-                          ? "Reconnecting your device…"
-                          : autoReconnectStatus === "unavailable"
-                            ? "Connection check unavailable"
-                            : "Choose an option to get online"}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 space-y-3">
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className={`rounded-xl border p-3 text-sm ${
-                    autoReconnectStatus === "connected"
-                      ? "border-emerald-500/30 bg-emerald-500/10"
-                      : autoReconnectStatus === "unavailable"
-                        ? "border-amber-500/30 bg-amber-500/10"
-                        : "border-border bg-muted/40"
-                  }`}
-                >
-                  {autoReconnectStatus === "checking" && "Checking whether this device is online."}
-                  {autoReconnectStatus === "connected" &&
-                    "This device has an active Wi-Fi session."}
-                  {autoReconnectStatus === "reconnecting" &&
-                    "Your saved session is active. Reconnecting now…"}
-                  {autoReconnectStatus === "disconnected" &&
-                    "No active session found. Pick an option to connect."}
-                  {autoReconnectStatus === "unavailable" &&
-                    "We couldn’t verify your session. Try Reconnect or contact support."}
-                  {!autoReconnectStatus &&
-                    "Buy a plan with M-Pesa, reconnect with your transaction code, or use an existing voucher."}
-                </div>
-                <div className="rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
-                  <span className="text-muted-foreground">This device</span>
-                  <span className="ml-2 font-mono font-medium">
-                    {deviceMac ?? "Wi-Fi address unavailable"}
-                  </span>
-                </div>
-                <details className="group rounded-xl border px-3 py-2.5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                    How to connect or reconnect
-                    <ChevronDown
-                      className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
-                      aria-hidden="true"
-                    />
-                  </summary>
-                  <ol className="mt-3 space-y-2 border-t pt-3 text-sm text-muted-foreground">
-                    <li>1. Connect to this Wi-Fi and open the sign-in page.</li>
-                    <li>
-                      2. Buy a plan, enter your M-Pesa transaction code, or use an existing voucher.
-                    </li>
-                    <li>
-                      3. If disconnected, reopen this page. We’ll check your session and try to
-                      reconnect automatically.
-                    </li>
-                  </ol>
-                </details>
-              </div>
-            </section>
-
-            <section className="pt-surface rounded-2xl border bg-card p-4 sm:p-5">
-              <div className="mb-4">
-                <h2 className="text-lg font-semibold">Choose what you need</h2>
-                <p className="text-sm text-muted-foreground">Pick an option below to continue.</p>
-              </div>
-              <Tabs value={tab} onValueChange={setTab}>
-                <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
-                <TabsContent value="buy" className="mt-5">
-                  <BuyFlow
-                    slug={slug}
-                    packages={data.packages.filter((plan) => plan.kind !== "pppoe")}
-                    primary={primary}
-                    theme={theme}
-                    payeeName={data.tenant.name}
-                    postLoginUrl={data.portal?.post_login_url}
-                  />
-                </TabsContent>
-                <TabsContent value="reconnect" className="mt-5">
-                  <ReconnectFlow slug={slug} primary={primary} />
-                </TabsContent>
-                <TabsContent value="status" className="mt-5">
-                  <StatusFlow slug={slug} primary={primary} />
-                </TabsContent>
-                <TabsContent value="voucher" className="mt-5">
-                  <VoucherFlow
-                    slug={slug}
-                    primary={primary}
-                    postLoginUrl={data.portal?.post_login_url}
-                  />
-                </TabsContent>
-                <TabsContent value="tv" className="mt-5">
-                  <TvFlow
-                    slug={slug}
-                    packages={data.packages.filter(
-                      (plan) => plan.kind !== "hotspot_tv" && plan.kind !== "pppoe",
-                    )}
-                    primary={primary}
-                    theme={theme}
-                    payeeName={data.tenant.name}
-                    postLoginUrl={data.portal?.post_login_url}
-                  />
-                </TabsContent>
-              </Tabs>
-            </section>
+          <div
+            role="status"
+            aria-live="polite"
+            className="pt-surface mb-3 flex items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm"
+          >
+            <span className="mt-0.5 shrink-0" style={{ color: primary }}>
+              {autoReconnectStatus === "checking" || autoReconnectStatus === "reconnecting" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : autoReconnectStatus === "connected" ? (
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Wifi className="h-4 w-4" aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <p className="font-medium">
+                {autoReconnectStatus === "checking" && "Checking whether this device is online."}
+                {autoReconnectStatus === "connected" && "This device has an active Wi-Fi session."}
+                {autoReconnectStatus === "reconnecting" &&
+                  "Your saved session is active. Reconnecting now…"}
+                {autoReconnectStatus === "disconnected" &&
+                  "No active session found. Pick an option to connect."}
+                {autoReconnectStatus === "unavailable" &&
+                  "We couldn’t verify your session. Try Reconnect or contact support."}
+                {!autoReconnectStatus &&
+                  "Buy a plan with M-Pesa, reconnect with your transaction code, or use an existing voucher."}
+              </p>
+              {deviceMac && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  This device <span className="font-mono">{deviceMac}</span>
+                </p>
+              )}
+            </div>
           </div>
+          <section className="pt-surface rounded-2xl border bg-card p-4 sm:p-5">
+            <Tabs value={tab} onValueChange={setTab}>
+              <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
+              <TabsContent value="buy" className="mt-5">
+                <BuyFlow
+                  slug={slug}
+                  packages={data.packages.filter((plan) => plan.kind !== "pppoe")}
+                  primary={primary}
+                  theme={theme}
+                  payeeName={data.tenant.name}
+                  postLoginUrl={data.portal?.post_login_url}
+                />
+              </TabsContent>
+              <TabsContent value="reconnect" className="mt-5">
+                <ReconnectFlow slug={slug} primary={primary} />
+              </TabsContent>
+              <TabsContent value="status" className="mt-5">
+                <StatusFlow slug={slug} primary={primary} />
+              </TabsContent>
+              <TabsContent value="voucher" className="mt-5">
+                <VoucherFlow
+                  slug={slug}
+                  primary={primary}
+                  postLoginUrl={data.portal?.post_login_url}
+                />
+              </TabsContent>
+              <TabsContent value="tv" className="mt-5">
+                <TvFlow
+                  slug={slug}
+                  packages={data.packages.filter(
+                    (plan) => plan.kind !== "hotspot_tv" && plan.kind !== "pppoe",
+                  )}
+                  primary={primary}
+                  theme={theme}
+                  payeeName={data.tenant.name}
+                  postLoginUrl={data.portal?.post_login_url}
+                />
+              </TabsContent>
+            </Tabs>
+          </section>
+          <details className="pt-surface group mt-4 rounded-xl border bg-card px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              How to connect or reconnect
+              <ChevronDown
+                className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <ol className="mt-3 space-y-2 border-t pt-3 text-sm text-muted-foreground">
+              <li>1. Connect to this Wi-Fi and open the sign-in page.</li>
+              <li>
+                2. Buy a plan, enter your M-Pesa transaction code, or use an existing voucher.
+              </li>
+              <li>
+                3. If disconnected, reopen this page. We’ll check your session and try to reconnect
+                automatically.
+              </li>
+            </ol>
+          </details>
 
           {data.portal?.terms_text && (
             <p className="pt-bare-text mt-6 text-center text-xs text-muted-foreground whitespace-pre-line">

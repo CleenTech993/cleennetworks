@@ -131,18 +131,13 @@ export function PortalHeader({
 
     case "centered":
     default:
-      // Unchanged from before themes existed (Classic and Ticket).
+      // Classic, Ticket, Cafe and Custom: a compact brand bar.
       return (
-        <header
-          className="pt-bare-header px-4 py-10"
-          style={{ background: `linear-gradient(160deg, ${accent}22, transparent 60%)` }}
-        >
-          <div className="mx-auto max-w-md text-center">
-            {mark("mx-auto h-12 w-12 rounded-md object-contain")}
-            <h1 className={`mt-3 text-2xl font-bold ${theme.id === "ticket" ? "pt-heading" : ""}`}>
-              {name}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">{welcome}</p>
+        <header className="pt-bare-header mx-auto flex max-w-xl items-center gap-3 px-4 py-6">
+          {mark("h-12 w-12 shrink-0 rounded-xl object-contain")}
+          <div className="min-w-0">
+            <h1 className="pt-heading text-xl font-bold leading-tight">{name}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">{welcome}</p>
           </div>
         </header>
       );
