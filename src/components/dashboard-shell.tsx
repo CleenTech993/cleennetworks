@@ -85,7 +85,7 @@ function NavList({
                 className={cn(
                   "relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
+                    ? "bg-sidebar-accent text-sidebar-primary ring-1 ring-sidebar-primary/30 before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary"
                     : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                 )}
               >
@@ -279,7 +279,9 @@ export function StatCard({
   value,
   hint,
   icon: Icon,
+  tone = "text-foreground",
 }: {
+  tone?: string;
   label: string;
   value: string | number;
   hint?: string;
@@ -289,9 +291,9 @@ export function StatCard({
     <div className="rounded-lg border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{label}</p>
-        {Icon && <Icon className="h-4 w-4 text-muted-foreground/70" />}
+        {Icon && <Icon className={cn("h-5 w-5", tone)} />}
       </div>
-      <p className="mt-3 font-display text-3xl font-semibold tabular-nums tracking-tight">
+      <p className={cn("mt-3 font-display text-3xl font-bold tabular-nums tracking-tight", tone)}>
         {value}
       </p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}

@@ -13,9 +13,6 @@ import {
   TrendingUp,
   ArrowUpRight,
   ShieldAlert,
-  Building2,
-  Mail,
-  UserRound,
   ShoppingBag,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -79,7 +76,7 @@ function Overview() {
             .gte("last_seen_at", new Date(countNow - CONNECTED_WINDOW_MS).toISOString())
         : Promise.resolve({ data: [], error: null });
       const [routers, customers, packages, devices, payments, latestPayment] = await Promise.all([
-        supabase.from("routers").select("id,status,last_heartbeat_at,last_seen_at"),
+        supabase.from("routers").select("id,name,status,last_heartbeat_at,last_seen_at"),
         supabase
           .from("customers")
           .select("id,status,customer_type,last_seen_at,expires_at,router_id,last_router_id"),
@@ -140,6 +137,7 @@ function Overview() {
       return {
         routerCount: routers.data?.length ?? 0,
         online,
+        fleet: (routers.data ?? []).map((r) => ({ id: r.id, name: r.name, live: isRouterLive(r) })),
         customers: allCust.length,
         activeCustomers,
         pppoeCount,
@@ -206,41 +204,93 @@ function Overview() {
 
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-5 sm:p-7">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-primary">{greeting}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
-              Welcome, {firstName}
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Here’s your network overview{tenant?.name ? ` for ${tenant.name}` : ""}.
-            </p>
-          </div>
-          <div className="grid gap-3 rounded-xl border bg-background/80 p-4 sm:min-w-72">
-            <div className="flex items-center gap-2.5 text-sm">
-              <UserRound className="h-4 w-4 shrink-0 text-primary" />
-              <span className="truncate font-medium">{accountName || "Your account"}</span>
-            </div>
-            {user?.email && (
-              <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                <Mail className="h-4 w-4 shrink-0" />
-                <span className="truncate">{user.email}</span>
-              </div>
-            )}
-            {tenant?.name && (
-              <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                <Building2 className="h-4 w-4 shrink-0" />
-                <span className="truncate">{tenant.name}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
       <PageHeader
         title={`${tenant?.name ?? "ISP"} ${labels.overview}`}
-        description="Real-time telemetry, network health, subscriber distribution, and financial performance."
+        description={`${greeting}, ${firstName}. Live status of your network and subscribers.`}
+        action={
+          isAdmin && (
+            <Button asChild>
+              <Link to="/tenant/routers">Add router</Link>
+            </Button>
+          )
+        }
       />
+
+      {/* Top Telemetry KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">
+        <StatCard
+          icon={Router}
+          tone="text-primary"
+          label="Routers Fleet"
+          value={data?.routerCount ?? "—"}
+          hint={`${data?.online ?? 0} online · ${(data?.routerCount ?? 0) - (data?.online ?? 0)} offline`}
+        />
+        <StatCard
+          icon={Users}
+          tone="text-success"
+          label="Active Subscribers"
+          value={data?.activeCustomers ?? "—"}
+          hint={`${data?.customers ?? 0} total accounts registered`}
+        />
+        <StatCard
+          icon={Wifi}
+          tone="text-warning"
+          label="Hotspot Clients Online"
+          value={data?.onlineHotspot ?? "—"}
+          hint="Recent authorized devices · live routers"
+        />
+        <StatCard
+          icon={Network}
+          tone="text-primary"
+          label="PPPoE Clients Online"
+          value={data?.onlinePppoe ?? "—"}
+          hint="Recent sessions · live routers"
+        />
+        {showRevenue && (
+          <StatCard
+            icon={CreditCard}
+            tone="text-success"
+            label="Total Revenue"
+            value={data ? `KES ${data.revenue.toLocaleString()}` : "—"}
+            hint={`KES ${(data?.recentRevenue7d ?? 0).toLocaleString()} in last 7 days`}
+          />
+        )}
+      </div>
+
+      {data && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <section className="grid grid-cols-2 place-items-center gap-4 rounded-lg border bg-card p-5">
+            <Ring label="Routers online" part={data.online} total={data.routerCount} />
+            <Ring label="Active subscribers" part={data.activeCustomers} total={data.customers} />
+          </section>
+          <section className="rounded-lg border bg-card p-5 lg:col-span-2">
+            <h3 className="font-semibold">Router inventory</h3>
+            {data.fleet.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No routers yet. Add one to see it here.
+              </p>
+            ) : (
+              <ul className="mt-3 grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
+                {data.fleet.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      to="/tenant/routers/$id"
+                      params={{ id: r.id }}
+                      className="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm hover:border-primary/60"
+                    >
+                      <Router className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+                      <span className={r.live ? "text-success" : "text-destructive"}>
+                        {r.live ? "Online" : "Offline"}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* Quick Launchpad for ISP Admins */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
@@ -324,42 +374,6 @@ function Overview() {
             </div>
             <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
           </Link>
-        )}
-      </div>
-
-      {/* Top Telemetry KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard
-          icon={Router}
-          label="Routers Fleet"
-          value={data?.routerCount ?? "—"}
-          hint={`${data?.online ?? 0} online · ${(data?.routerCount ?? 0) - (data?.online ?? 0)} offline`}
-        />
-        <StatCard
-          icon={Users}
-          label="Active Subscribers"
-          value={data?.activeCustomers ?? "—"}
-          hint={`${data?.customers ?? 0} total accounts registered`}
-        />
-        <StatCard
-          icon={Wifi}
-          label="Hotspot Clients Online"
-          value={data?.onlineHotspot ?? "—"}
-          hint="Recent authorized devices · live routers"
-        />
-        <StatCard
-          icon={Network}
-          label="PPPoE Clients Online"
-          value={data?.onlinePppoe ?? "—"}
-          hint="Recent sessions · live routers"
-        />
-        {showRevenue && (
-          <StatCard
-            icon={CreditCard}
-            label="Total Revenue"
-            value={data ? `KES ${data.revenue.toLocaleString()}` : "—"}
-            hint={`KES ${(data?.recentRevenue7d ?? 0).toLocaleString()} in last 7 days`}
-          />
         )}
       </div>
 
@@ -582,6 +596,25 @@ function Overview() {
           </ul>
         </section>
       )}
+    </div>
+  );
+}
+
+function Ring({ label, part, total }: { label: string; part: number; total: number }) {
+  const percent = total > 0 ? Math.round((part / total) * 100) : 0;
+  return (
+    <div className="text-center">
+      <div
+        className="mx-auto grid h-28 w-28 place-items-center rounded-full"
+        style={{
+          background: `conic-gradient(var(--color-primary) ${percent}%, var(--color-muted) 0)`,
+        }}
+      >
+        <span className="grid h-[5.75rem] w-[5.75rem] place-items-center rounded-full bg-card text-xl font-bold tabular-nums">
+          {total > 0 ? `${percent}%` : "—"}
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">{label}</p>
     </div>
   );
 }
