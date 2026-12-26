@@ -474,7 +474,7 @@ const DEVICE_SCRIPT = `
             :for i from=0 to=$max do={
               :local j ($i + 1)
               :local c [:pick $raw $i $j]
-              :if ($c ~ "^[A-Za-z0-9._ -]$") do={ :set hn ($hn . $c) }
+              :if ($c ~ "[A-Za-z0-9._ -]") do={ :set hn ($hn . $c) }
             }
           }
         }
