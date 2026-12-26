@@ -55,15 +55,10 @@ function NavList({
       <div className="border-b border-sidebar-border px-5 py-6">
         <Brand className="text-sidebar-accent-foreground" />
         {subtitle && (
-          <p className="mt-2 pl-[38px] text-[11px] font-medium uppercase tracking-[0.12em] text-sidebar-foreground/55">
-            {subtitle}
-          </p>
+          <p className="mt-2 pl-[38px] text-xs text-sidebar-foreground/60">{subtitle}</p>
         )}
       </div>
-      <div className="px-5 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/40">
-        Workspace
-      </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main">
         {nav.map((item) => {
           if (item.group && renderedGroups.has(item.group)) return null;
           if (item.group) renderedGroups.add(item.group);
@@ -90,7 +85,7 @@ function NavList({
                 className={cn(
                   "relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary"
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
                     : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                 )}
               >
@@ -119,7 +114,7 @@ function NavList({
                     [item.group!]: !current[item.group!],
                   }))
                 }
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/45 transition-colors hover:text-sidebar-foreground/75"
+                className="flex w-full items-center justify-between rounded-md px-3 py-2 mt-2 text-xs font-semibold text-sidebar-foreground/55 transition-colors hover:text-sidebar-foreground/75"
               >
                 {item.group}
                 <ChevronDown
@@ -127,7 +122,11 @@ function NavList({
                   aria-hidden="true"
                 />
               </button>
-              {isExpanded && <div className="space-y-0.5">{groupItems.map(renderItem)}</div>}
+              {isExpanded && (
+                <div className="ml-3 space-y-0.5 border-l border-sidebar-border pl-2">
+                  {groupItems.map(renderItem)}
+                </div>
+              )}
             </div>
           );
         })}
@@ -165,6 +164,9 @@ export function DashboardShell({
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { preferences } = useUserPreferences();
   const compact = preferences.dashboardLayout === "compact";
+  const current = nav
+    .filter((item) => pathname === item.to || pathname.startsWith(item.to + "/"))
+    .sort((a, b) => b.to.length - a.to.length)[0];
 
   // Close the mobile drawer after any navigation, including programmatic ones.
   useEffect(() => setOpen(false), [pathname]);
@@ -179,8 +181,8 @@ export function DashboardShell({
       >
         <NavList nav={nav} subtitle={subtitle} readOnly={readOnly} />
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_at_top_right,oklch(0.94_0.025_150/0.55),transparent_35%)]">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/70 bg-background/85 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/70 bg-card/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu">
@@ -201,10 +203,13 @@ export function DashboardShell({
             </SheetContent>
           </Sheet>
           <div className="min-w-0">
-            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
-              NetGrid
+            <p className="truncate text-xs text-muted-foreground">
+              {title}
+              {current?.group && ` / ${current.group}`}
             </p>
-            <h1 className="truncate text-sm font-semibold text-foreground">{title}</h1>
+            <h1 className="truncate text-sm font-semibold text-foreground">
+              {current?.label ?? title}
+            </h1>
           </div>
           <div className="ml-auto flex items-center gap-2">
             {!readOnly && headerAction}
@@ -253,9 +258,9 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-7 flex flex-col gap-3 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+    <div className="mb-6 flex flex-col gap-3 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0">
-        <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-[2rem]">
+        <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
           {title}
         </h2>
         {description && (
@@ -281,7 +286,7 @@ export function StatCard({
   icon?: ComponentType<{ className?: string }>;
 }) {
   return (
-    <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-[0_8px_30px_-26px_rgba(20,50,39,0.35)] transition-shadow hover:shadow-[0_14px_36px_-28px_rgba(20,50,39,0.45)]">
+    <div className="rounded-lg border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{label}</p>
         {Icon && <Icon className="h-4 w-4 text-muted-foreground/70" />}
@@ -306,7 +311,7 @@ export function EmptyState({
   icon?: ComponentType<{ className?: string }>;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border bg-card/70 px-6 py-12 text-center">
+    <div className="rounded-lg border border-dashed border-border bg-card/70 px-6 py-12 text-center">
       {Icon && (
         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
           <Icon className="h-5 w-5" />
