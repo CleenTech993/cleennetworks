@@ -33,7 +33,12 @@ export function PortalThemeFrame({
   return (
     <div
       data-portal-theme={themeId}
-      className={cn("portal-root bg-background text-foreground", theme.dark && "dark", className)}
+      className={cn(
+        "portal-root bg-background text-foreground",
+        theme.dark && "dark",
+        safeBg?.endsWith("#live") && "pt-live",
+        className,
+      )}
       style={{ ...(themeVars(themeId, brand) as CSSProperties), ...customBgStyle }}
     >
       {children}

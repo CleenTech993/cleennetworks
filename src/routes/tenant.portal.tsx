@@ -297,13 +297,20 @@ function PortalSettings() {
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {BACKGROUNDS.map(([file, name]) => {
                   const url = `/portal-backgrounds/${file}.jpg`;
-                  const selected = form.background_url === url;
+                  const selected = form.background_url.replace("#live", "") === url;
                   return (
                     <button
                       key={file}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => setForm({ ...form, background_url: url })}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          background_url: form.background_url.endsWith("#live")
+                            ? `${url}#live`
+                            : url,
+                        })
+                      }
                       className={`overflow-hidden rounded-lg border-2 text-left ${selected ? "border-primary" : "border-border"}`}
                     >
                       <img
@@ -317,6 +324,23 @@ function PortalSettings() {
                   );
                 })}
               </div>
+              {form.background_url.startsWith("/portal-backgrounds/") && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.background_url.endsWith("#live")}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        background_url:
+                          form.background_url.replace("#live", "") +
+                          (e.target.checked ? "#live" : ""),
+                      })
+                    }
+                  />
+                  Animate with floating lights
+                </label>
+              )}
             </div>
 
             {/* Brand Color & Presets */}

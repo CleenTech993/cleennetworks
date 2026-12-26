@@ -221,3 +221,18 @@
 @media (prefers-reduced-motion: reduce) {
   .portal-root * { transition: none !important; animation: none !important; }
 }
+
+/* Animated portal background: small lights drifting upwards. Only transform moves, so it stays
+   cheap on low-end phones. */
+.pt-live { position: relative; isolation: isolate; overflow: clip; }
+.pt-live::before {
+  content: ""; position: absolute; inset: 0 0 -320px 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgb(255 255 255 / 0.8) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 70% 65%, rgb(255 214 130 / 0.7) 0 2px, transparent 5px),
+    radial-gradient(circle at 45% 85%, rgb(150 200 255 / 0.6) 0 1px, transparent 3px);
+  background-size: 320px 320px;
+  animation: pt-float 24s linear infinite;
+}
+@keyframes pt-float { to { transform: translateY(-320px); } }
+@media (prefers-reduced-motion: reduce) { .pt-live::before { animation: none; } }
