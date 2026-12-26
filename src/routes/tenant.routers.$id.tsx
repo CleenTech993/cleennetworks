@@ -350,7 +350,7 @@ function RouterDetail() {
       <Tabs defaultValue="overview">
         <TabsList className="mb-4">
           <TabsTrigger value="overview">Health</TabsTrigger>
-          <TabsTrigger value="chain">Chain &amp; Clients</TabsTrigger>
+          <TabsTrigger value="chain">Access Points</TabsTrigger>
           <TabsTrigger value="interfaces">Interfaces</TabsTrigger>
           <TabsTrigger value="quality">Internet quality</TabsTrigger>
           <TabsTrigger value="traffic">Traffic</TabsTrigger>
@@ -359,8 +359,6 @@ function RouterDetail() {
           <RouterChainTab
             router={r}
             allRouters={tenantRouters}
-            hotspotClients={routerHotspotClients}
-            pppoeClients={routerPppoeClients}
             onChanged={() => {
               void refetch();
               void refetchTenantRouters();
@@ -521,38 +519,37 @@ function RouterDetail() {
 function RouterChainTab({
   router,
   allRouters,
-  hotspotClients,
-  pppoeClients,
   onChanged,
 }: {
   router: Tables<"routers">;
   allRouters: Tables<"routers">[];
-  hotspotClients: {
-    id: string;
-    mac: string;
-    ip: string | null;
-    hostname: string | null;
-    voucher_code: string | null;
-    last_seen_at: string;
-  }[];
-  pppoeClients: {
-    id: string;
-    full_name: string | null;
-    pppoe_username: string | null;
-    last_ip: string | null;
-    last_seen_at: string | null;
-  }[];
   onChanged: () => void;
 }) {
   const [linkChildId, setLinkChildId] = useState<string>("");
-  const parent = router.parent_router_id
-    ? allRouters.find((item) => item.id === router.parent_router_id)
-    : undefined;
-  const children = allRouters.filter((item) => item.parent_router_id === router.id);
+  // Everything chained below this router, at any depth.
+  const below: Tables<"routers">[] = [];
+  const seen = new Set([router.id]);
+  const queue = [router.id];
+  for (let parentId = queue.shift(); parentId; parentId = queue.shift()) {
+    for (const item of allRouters) {
+      if (item.parent_router_id !== parentId || seen.has(item.id)) continue;
+      seen.add(item.id);
+      queue.push(item.id);
+      below.push(item);
+    }
+  }
+  const accessPoints = below
+    .filter((item) => item.node_role === "access_point")
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const others = below.filter((item) => item.node_role !== "access_point");
+  const totalClients = accessPoints
+    .filter((item) => isRouterLive(item))
+    .reduce((sum, item) => sum + (item.connected_clients_count ?? 0), 0);
   const linkable = allRouters.filter(
     (item) =>
       item.id !== router.id &&
-      item.parent_router_id !== router.id &&
+      item.node_role === "access_point" &&
+      !seen.has(item.id) &&
       !wouldCreateChainCycle(allRouters, item.id, router.id),
   );
 
@@ -585,257 +582,99 @@ function RouterChainTab({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border bg-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-primary" /> Chain Position
-            </h3>
-            {router.auto_discovered && (
-              <Badge variant="outline" className="text-xs gap-1">
-                <Sparkles className="h-3 w-3" /> Auto-detected
-              </Badge>
-            )}
+    <div className="space-y-4 rounded-xl border bg-card p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="font-semibold">Chained Access Points</h3>
+          <p className="text-xs text-muted-foreground">
+            {accessPoints.length} access points · {totalClients} clients on those online
+          </p>
+        </div>
+        {linkable.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Select value={linkChildId} onValueChange={setLinkChildId}>
+              <SelectTrigger className="h-8 w-52 text-xs">
+                <SelectValue placeholder="Add an access point…" />
+              </SelectTrigger>
+              <SelectContent>
+                {linkable.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name} ({item.node_role === "access_point" ? "AP" : "Router"})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-xs"
+              onClick={attachChild}
+              disabled={!linkChildId}
+            >
+              Chain
+            </Button>
           </div>
-          <dl className="space-y-2 text-sm">
-            <Row
-              label="Device Role"
-              value={router.node_role === "access_point" ? "Access Point" : "Router"}
-            />
-            <Row label="Detected MAC" value={router.mac_address ?? "Pending"} mono copyable />
-            <Row label="Uplink Port" value={router.uplink_interface ?? "—"} mono />
-            <div className="flex items-center justify-between gap-3 py-0.5">
-              <dt className="text-muted-foreground">Upstream Parent</dt>
-              <dd>
-                {parent ? (
+        )}
+      </div>
+
+      {accessPoints.length === 0 ? (
+        <p className="py-4 text-sm text-muted-foreground">No access points chained yet.</p>
+      ) : (
+        <div className="divide-y rounded-lg border">
+          {accessPoints.map((ap) => {
+            const live = isRouterLive(ap);
+            return (
+              <div
+                key={ap.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Wifi className="h-4 w-4 text-primary" />
                   <Link
                     to="/tenant/routers/$id"
-                    params={{ id: parent.id }}
-                    className="font-medium text-primary hover:underline"
+                    params={{ id: ap.id }}
+                    className="truncate font-medium hover:underline"
                   >
-                    {parent.name}
+                    {ap.name}
                   </Link>
-                ) : (
-                  <span className="text-muted-foreground">Root gateway</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-          <div className="flex items-center justify-between gap-3 border-t pt-3">
-            <div>
-              <p className="text-sm font-medium">Auto-detect downstream devices</p>
-              <p className="text-xs text-muted-foreground">
-                Automatically add routers &amp; APs plugged into this router by MAC address.
-              </p>
-            </div>
-            <Switch
-              checked={router.auto_chain_discovery !== false}
-              onCheckedChange={async (on) => {
-                const { error } = await supabase
-                  .from("routers")
-                  .update({ auto_chain_discovery: on })
-                  .eq("id", router.id);
-                if (error) toast.error("Could not update auto-discovery setting");
-                else {
-                  toast.success(on ? "Auto-discovery enabled" : "Auto-discovery paused");
-                  onChanged();
-                }
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold flex items-center gap-2">
-              <Users className="h-4 w-4 text-primary" /> Client Breakdown
-            </h3>
-            <Badge variant="outline" className="font-mono text-xs">
-              Total: {router.connected_clients_count ?? 0}
-            </Badge>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">Hotspot</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">
-                {Math.max(router.hotspot_clients_count ?? 0, hotspotClients.length)}
-              </p>
-            </div>
-            <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">PPPoE</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">
-                {Math.max(router.pppoe_clients_count ?? 0, pppoeClients.length)}
-              </p>
-            </div>
-            <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="text-xs text-muted-foreground">Wireless</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">
-                {router.wireless_clients_count ?? 0}
-              </p>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {router.clients_updated_at
-              ? `Last client sample: ${formatTenantDate(router.clients_updated_at)}`
-              : "Counts refresh automatically every minute from router telemetry."}
-          </p>
-        </div>
-      </div>
-
-      <div className="rounded-xl border bg-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-semibold">Downstream Chained Routers &amp; Access Points</h3>
-            <p className="text-xs text-muted-foreground">
-              Devices connected below {router.name} in the network chain.
-            </p>
-          </div>
-          {linkable.length > 0 && (
-            <div className="flex items-center gap-2">
-              <Select value={linkChildId} onValueChange={setLinkChildId}>
-                <SelectTrigger className="h-8 w-52 text-xs">
-                  <SelectValue placeholder="Chain existing device…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {linkable.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name} ({item.node_role === "access_point" ? "AP" : "Router"})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 text-xs"
-                onClick={attachChild}
-                disabled={!linkChildId}
-              >
-                Chain
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {children.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4">
-            No downstream devices chained yet. Plug a router or access point into {router.name} to
-            detect its MAC and add it automatically, or select one above.
-          </p>
-        ) : (
-          <div className="divide-y rounded-lg border">
-            {children.map((child) => {
-              const childLive = isRouterLive(child);
-              return (
-                <div
-                  key={child.id}
-                  className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`grid h-8 w-8 place-items-center rounded-md border ${
-                        childLive
-                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-                          : "bg-rose-500/10 text-rose-600 border-rose-500/20"
-                      }`}
-                    >
-                      {child.node_role === "access_point" ? (
-                        <Wifi className="h-4 w-4" />
-                      ) : (
-                        <RouterIcon className="h-4 w-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          to="/tenant/routers/$id"
-                          params={{ id: child.id }}
-                          className="font-medium hover:underline truncate"
-                        >
-                          {child.name}
-                        </Link>
-                        <Badge
-                          variant={childLive ? "default" : "destructive"}
-                          className="text-[10px]"
-                        >
-                          {childLive ? "online" : "offline"}
-                        </Badge>
-                        {child.auto_discovered && (
-                          <Badge variant="outline" className="text-[10px]">
-                            auto-added
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground font-mono">
-                        {child.mac_address ?? "No MAC"}
-                        {child.uplink_interface ? ` · via ${child.uplink_interface}` : ""}
-                        {child.wan_ip ? ` · ${child.wan_ip}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline" className="font-mono text-xs gap-1">
-                      <Users className="h-3 w-3" />
-                      {child.connected_clients_count ?? 0} clients
-                    </Badge>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs text-muted-foreground"
-                      onClick={() => void unlinkChild(child.id)}
-                    >
-                      Unlink
-                    </Button>
-                  </div>
+                  <Badge variant={live ? "default" : "destructive"} className="text-[10px]">
+                    {live ? "online" : "offline"}
+                  </Badge>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                <div className="flex items-center gap-3">
+                  <Badge variant="outline" className="gap-1 font-mono text-xs">
+                    <Users className="h-3 w-3" />
+                    {live ? (ap.connected_clients_count ?? 0) : "—"} clients
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs text-muted-foreground"
+                    onClick={() => void unlinkChild(ap.id)}
+                  >
+                    Unlink
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="rounded-xl border bg-card p-5 space-y-3">
-        <h3 className="font-semibold">Live Connected Clients on {router.name}</h3>
-        {hotspotClients.length === 0 && pppoeClients.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No active hotspot or PPPoE client sessions reported in the last 3 minutes.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2">Client / Hostname</th>
-                  <th className="px-4 py-2">Service</th>
-                  <th className="px-4 py-2">IP</th>
-                  <th className="px-4 py-2">Identifier / MAC</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {pppoeClients.map((c) => (
-                  <tr key={`pppoe-${c.id}`}>
-                    <td className="px-4 py-2 font-medium">{c.full_name || c.pppoe_username}</td>
-                    <td className="px-4 py-2">PPPoE</td>
-                    <td className="px-4 py-2 font-mono text-xs">{c.last_ip ?? "—"}</td>
-                    <td className="px-4 py-2 font-mono text-xs">{c.pppoe_username ?? "—"}</td>
-                  </tr>
-                ))}
-                {hotspotClients.map((d) => (
-                  <tr key={`hs-${d.id}`}>
-                    <td className="px-4 py-2 font-medium">
-                      {d.hostname || d.voucher_code || "Hotspot client"}
-                    </td>
-                    <td className="px-4 py-2">Hotspot</td>
-                    <td className="px-4 py-2 font-mono text-xs">{d.ip ?? "—"}</td>
-                    <td className="px-4 py-2 font-mono text-xs">{d.mac}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {others.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Not listed because they are marked as routers:{" "}
+          {others.map((item, index) => (
+            <span key={item.id}>
+              {index > 0 && ", "}
+              <Link to="/tenant/routers/$id" params={{ id: item.id }} className="underline">
+                {item.name}
+              </Link>
+            </span>
+          ))}
+          . If one is an access point, change its role on the Routers page.
+        </p>
+      )}
     </div>
   );
 }

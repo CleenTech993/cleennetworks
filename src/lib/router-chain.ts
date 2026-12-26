@@ -317,7 +317,7 @@ __KNOWN_NODES__
         :local cc ""
         :do {
           :if ($usedIf != "") do={
-            :set cc [:tostr [:len [/interface bridge host find where on-interface=$usedIf and local=no]]]
+            :set cc [:tostr [:len [/interface bridge host find where on-interface=$usedIf and local=no and mac-address!=$mac]]]
           }
         } on-error={}
         :set d ($d . $mac . "|" . $ip . "|" . $id . "|" . $plat . "|" . $brd . "|" . $ver . "|" . $usedIf . "|" . $reach . "|" . $cc . ";")
