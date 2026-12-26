@@ -6,8 +6,8 @@ There are **two migration tracks**, and they depend on each other:
 
 | Track    | Folder                        | Applied by                                                                                | Contents                                          |
 | -------- | ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Supabase | `supabase/migrations/*.sql`   | whatever deploys your Supabase migrations (Lovable or the Supabase CLI), in version order | almost everything                                 |
-| Drizzle  | `drizzle/migrations/000*.sql` | applied separately (Lovable's `LOVABLE_DB_MIGRATION_URL`)                                 | router prerequisites, tool-applied mirrors, and cross-track cleanup |
+| Supabase | `supabase/migrations/*.sql`   | whatever deploys your Supabase migrations (the Supabase CLI), in version order | almost everything                                 |
+| Drizzle  | `drizzle/migrations/000*.sql` | applied separately (`DATABASE_MIGRATION_URL`)                                 | router prerequisites, tool-applied mirrors, and cross-track cleanup |
 
 The foundational drizzle migrations need `routers` and `customers` (early Supabase tables), and the Supabase migrations
 from `20261024000000_role_based_access.sql` onward need `router_metrics`. The scratch build therefore runs only the
@@ -55,7 +55,7 @@ before overwriting it.
   `IF NOT EXISTS` and drop-before-create), so if one of those shows `PARTIAL`, just run the whole file again.
   Four of the June 2026 migrations (`20260531141120`, `20260604053624`, `20260605010055`, `20260606012419`) and
   `drizzle/0000`, `0001` are **not** re-runnable; they were applied long ago and should read `OK`.
-- **Drizzle migrations** go through the same Lovable path as before. Do not paste them out of order.
+- **Drizzle migrations** go through `DATABASE_MIGRATION_URL` as before. Do not paste them out of order.
 - Never edit a migration that has been applied, other than to make it re-runnable.
 
 ## Known differences between the live database and the migrations

@@ -113,7 +113,6 @@ ${addIfMissing("where name=netgrid-d1", "name=netgrid-d1 shared-users=1 idle-tim
 
 /ip hotspot walled-garden
 :do { remove [find comment=netgrid] } on-error={}
-:do { add dst-host=*.lovable.app comment=netgrid } on-error={ :log warning "NetGrid: walled-garden entry failed" }
 :do { add dst-host=${portalHost} comment=netgrid } on-error={ :log warning "NetGrid: walled-garden entry failed" }
 :do { add dst-host=*.safaricom.co.ke comment=netgrid } on-error={ :log warning "NetGrid: walled-garden entry failed" }
 /ip hotspot walled-garden ip

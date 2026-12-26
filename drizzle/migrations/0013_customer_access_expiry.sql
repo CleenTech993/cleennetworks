@@ -1,4 +1,4 @@
--- lovable-cron-fallback-reviewed: arbitrary per-customer expiry times require a near-time reconciliation; router sync can delay access revocation.
+-- cron fallback reviewed: arbitrary per-customer expiry times require a near-time reconciliation; router sync can delay access revocation.
 CREATE OR REPLACE FUNCTION public.expire_customer_access(p_now timestamptz DEFAULT now())
 RETURNS jsonb
 LANGUAGE plpgsql

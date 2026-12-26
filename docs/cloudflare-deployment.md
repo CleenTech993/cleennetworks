@@ -7,11 +7,8 @@ sync endpoints, public portals, and callbacks still run in the root app.
 
 ## Important: keep Supabase available
 
-Moving the app to Cloudflare does not migrate or replace Lovable Cloud's Supabase database or Auth.
-The app requires a reachable Supabase project with its schema, users, and data. Do not delete the
-Lovable project or revoke its access until the database and Auth have been migrated and verified.
-If Lovable has paused the project, deploying the app alone will not make sign-in or customer
-features work.
+Moving the app to Cloudflare does not move the Supabase database or Auth. The app requires a
+reachable Supabase project with its schema, users, and data.
 
 Create a destination Supabase project, migrate the schema and data, configure Auth URLs and email,
 then verify logins and tenant data before switching the app. Follow `supabase/README.md` for the

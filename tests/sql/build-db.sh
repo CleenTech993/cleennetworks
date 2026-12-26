@@ -3,8 +3,8 @@
 # every migration applied in dependency order. Source this file; it defines apply() and build_db().
 #
 # Two migration tracks exist and depend on each other:
-#   supabase/migrations/*.sql   applied by the Supabase/Lovable pipeline, in version order
-#   drizzle/migrations/000*.sql applied separately (Lovable's LOVABLE_DB_MIGRATION_URL); the early
+#   supabase/migrations/*.sql   applied by the Supabase pipeline, in version order
+#   drizzle/migrations/000*.sql applied separately (DATABASE_MIGRATION_URL); the early
 #                               files create router_metrics/router_interfaces, while later files mirror
 #                               canonical Supabase migrations or perform cross-track cleanup.
 # So: foundational drizzle files run just before DRIZZLE_BEFORE; Supabase files run in version order;

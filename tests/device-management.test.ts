@@ -12,18 +12,18 @@ describe("vendor management policy", () => {
   it("builds a tenant and site-specific HTTPS Omada portal URL", () => {
     expect(
       buildOmadaPortalUrl({
-        origin: "https://cleennetworks.lovable.app",
+        origin: "https://cleennetworks.example.com",
         tenantSlug: "cleen-networks",
         routerId: "11111111-1111-1111-1111-111111111111",
       }),
     ).toBe(
-      "https://cleennetworks.lovable.app/p/cleen-networks?router=11111111-1111-1111-1111-111111111111",
+      "https://cleennetworks.example.com/p/cleen-networks?router=11111111-1111-1111-1111-111111111111",
     );
   });
 
   it("rejects unsafe origins and malformed router identifiers", () => {
     const input = {
-      origin: "https://cleennetworks.lovable.app",
+      origin: "https://cleennetworks.example.com",
       tenantSlug: "cleen",
       routerId: "11111111-1111-1111-1111-111111111111",
     };
