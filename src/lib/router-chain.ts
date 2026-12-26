@@ -314,6 +314,15 @@ __KNOWN_NODES__
             :if ($pr = 0) do={ :set reach 0 }
           } on-error={}
         }
+        # Some access points ignore ping. A learned MAC on our bridge still proves they are connected,
+        # and gives this router's own port (interface-name is the neighbour's port, not ours).
+        :do {
+          :local bh [/interface bridge host find where mac-address=$mac and local=no]
+          :if ([:len $bh] > 0) do={
+            :set reach 1
+            :set usedIf [:tostr [/interface bridge host get [:pick $bh 0] on-interface]]
+          }
+        } on-error={}
         :local cc ""
         :do {
           :if ($usedIf != "") do={
