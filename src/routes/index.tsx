@@ -9,6 +9,7 @@ import {
   Check,
   CreditCard,
   MapPin,
+  Menu,
   Package,
   Radio,
   Router,
@@ -18,11 +19,13 @@ import {
   Wifi,
 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { LandingPhone } from "@/components/landing-phone";
 import { ShopOrderTrackingTimeline, ShopProductThumbnail } from "@/components/shop-order-tracking";
 import { StatusDot } from "@/components/status-dot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import {
   formatShopKes,
@@ -77,6 +80,14 @@ export const Route = createFileRoute("/")({
   }),
   component: Landing,
 });
+
+const NAV_LINKS = [
+  ["features", "Platform"],
+  ["shop", "Shop"],
+  ["track-order", "Track order"],
+  ["how-it-works", "How it works"],
+  ["pricing", "Pricing"],
+] as const;
 
 const routers = [
   { name: "Kakamega Market", status: "online", detail: "128 users" },
@@ -190,6 +201,31 @@ function Landing() {
     });
   }, [products, selectedCategory, shopSearch]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [section, setSection] = useState("");
+  // Highlight the navbar link for the section being read, and scroll smoothly to it.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      root.style.scrollBehavior = "smooth";
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setSection(entry.target.id);
+        }
+      },
+      { rootMargin: "-40% 0px -55% 0px" },
+    );
+    for (const [id] of [["top"], ...NAV_LINKS]) {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element);
+    }
+    return () => {
+      observer.disconnect();
+      root.style.scrollBehavior = "";
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const currentHost = window.location.hostname.toLowerCase();
@@ -221,134 +257,142 @@ function Landing() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#f7f8f6] text-[#12211e]">
-      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
-        <Link to="/" aria-label="NetGrid home" className="rounded-md">
-          <Brand />
-        </Link>
-        <nav
-          className="hidden items-center gap-8 text-sm font-medium text-[#52615d] md:flex"
-          aria-label="Main"
-        >
-          <a className="transition-colors hover:text-[#142b26]" href="#features">
-            Platform
+    <div className="min-h-screen overflow-x-clip bg-[#f6f8fc] text-[#101828]">
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0a1430]/95 text-white backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-5 sm:px-8 lg:px-12">
+          <a href="#top" aria-label="NetGrid home" className="rounded-md">
+            <Brand className="text-white" />
           </a>
-          <a className="transition-colors hover:text-[#142b26]" href="#shop">
-            Shop
-          </a>
-          <a className="transition-colors hover:text-[#142b26]" href="#track-order">
-            Track order
-          </a>
-          <a className="transition-colors hover:text-[#142b26]" href="#how-it-works">
-            How it works
-          </a>
-          <a className="transition-colors hover:text-[#142b26]" href="#pricing">
-            Pricing
-          </a>
-        </nav>
-        <nav className="flex items-center gap-2" aria-label="Account">
-          <Button asChild variant="ghost" size="sm" className="text-[#31423e]">
-            <Link to="/login">Sign in</Link>
-          </Button>
-          <Button asChild size="sm" className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]">
-            <Link to="/signup" search={{ demo: false }}>
-              Get started <ArrowUpRight className="ml-1 h-4 w-4" />
-            </Link>
-          </Button>
-        </nav>
+          <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Main">
+            {NAV_LINKS.map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-current={section === id ? "true" : undefined}
+                className="rounded-full px-3.5 py-1.5 text-white/70 transition-colors hover:text-white aria-[current]:bg-white/10 aria-[current]:text-white"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <nav className="flex items-center gap-1.5" aria-label="Account">
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="text-white/85 hover:bg-white/10 hover:text-white"
+            >
+              <Link to="/login">Sign in</Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="rounded-full bg-white px-4 text-[#0a1430] hover:bg-[#dbe6ff]"
+            >
+              <Link to="/signup" search={{ demo: false }}>
+                Get started
+              </Link>
+            </Button>
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-white hover:bg-white/10 hover:text-white lg:hidden"
+                  aria-label="Open menu"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-64">
+                <SheetTitle>Menu</SheetTitle>
+                <nav className="mt-4 flex flex-col" aria-label="Sections">
+                  {NAV_LINKS.map(([id, label]) => (
+                    <a
+                      key={id}
+                      href={`#${id}`}
+                      onClick={() => setMenuOpen(false)}
+                      className="rounded-md px-2 py-3 text-base font-medium hover:bg-muted"
+                    >
+                      {label}
+                    </a>
+                  ))}
+                </nav>
+              </SheetContent>
+            </Sheet>
+          </nav>
+        </div>
       </header>
 
       <main>
-        <section className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-12 sm:px-8 sm:pt-16 lg:grid-cols-[0.9fr_1.1fr] lg:px-12 lg:pb-28 lg:pt-20">
-          <div className="pointer-events-none absolute -left-48 top-0 h-[34rem] w-[34rem] rounded-full bg-[#dceee4] opacity-70 blur-3xl" />
-          <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#d6e5dc] bg-white/70 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#285b48] shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-[#45a575]" />
-              ISP OPERATIONS, MADE SIMPLE
-            </div>
-            <h1 className="mt-7 max-w-2xl font-display text-5xl font-semibold leading-[0.99] tracking-[-0.055em] text-[#142b26] sm:text-6xl lg:text-[4.65rem]">
-              Your network.
-              <br />
-              <span className="text-[#498467]">One clear view.</span>
-            </h1>
-            <p className="mt-7 max-w-xl text-base leading-7 text-[#586761] sm:text-lg sm:leading-8">
-              Run your MikroTik ISP from one calm, connected workspace. Manage routers, sell hotspot
-              and PPPoE plans, collect with M-Pesa, and know what is happening across your network.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button
-                asChild
-                size="lg"
-                className="h-12 rounded-full bg-[#153c32] px-6 text-base hover:bg-[#205747]"
-              >
-                <Link to="/signup" search={{ demo: false }}>
-                  Create your workspace <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="ghost"
-                className="h-12 rounded-full px-5 text-[#30433c]"
-              >
-                <Link to="/login">I already have an account</Link>
-              </Button>
-              {demoAppUrl ? (
+        <section id="top" className="relative overflow-hidden bg-[#0a1430] text-white">
+          <div className="bg-grid pointer-events-none absolute inset-0" />
+          <div className="pointer-events-none absolute -right-40 -top-40 h-[40rem] w-[40rem] rounded-full bg-[#2563eb] opacity-30 blur-3xl" />
+          <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 py-16 sm:px-8 lg:grid-cols-[1.2fr_0.8fr] lg:px-12 lg:py-24">
+            <div>
+              <h1 className="max-w-2xl font-display text-5xl font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[4.5rem]">
+                They pay with <span className="whitespace-nowrap">M-Pesa.</span> They’re online.
+              </h1>
+              <p className="mt-6 max-w-xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
+                NetGrid runs your MikroTik hotspot and PPPoE business: routers, plans, payments and
+                customers in one place.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Button
                   asChild
                   size="lg"
-                  variant="outline"
-                  className="h-12 rounded-full border-[#cbd9d0] px-5 text-[#30433c]"
+                  className="h-12 rounded-full bg-[#3b82f6] px-6 text-base text-white hover:bg-[#2563eb]"
                 >
-                  <a href={demoAppUrl} target="_blank" rel="noopener noreferrer">
-                    Open the live demo
-                  </a>
+                  <Link to="/signup" search={{ demo: false }}>
+                    Create your workspace <ArrowRight className="ml-2 h-4 w-4" />
+                  </Link>
                 </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="h-12 rounded-full border-[#cbd9d0] px-5 text-[#30433c]"
-                  disabled
-                >
-                  Live demo coming soon
-                </Button>
-              )}
-            </div>
-            <div className="mt-5 max-w-md rounded-2xl border border-[#d6e5dc] bg-white/80 p-4 shadow-sm">
-              <p className="text-sm font-semibold text-[#213b31]">Explore the read-only demo</p>
-              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[#52615d]">
-                <span>
-                  Username: <strong className="font-semibold text-[#213b31]">admin</strong>
-                </span>
-                <span>
-                  Password: <strong className="font-semibold text-[#213b31]">123456</strong>
-                </span>
+                {demoAppUrl && (
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="outline"
+                    className="h-12 rounded-full border-white/30 bg-transparent px-5 text-white hover:bg-white/10 hover:text-white"
+                  >
+                    <a href={demoAppUrl} target="_blank" rel="noopener noreferrer">
+                      Open the live demo
+                    </a>
+                  </Button>
+                )}
               </div>
-              {!demoAppUrl && (
-                <p className="mt-2 text-xs text-[#66736e]">
-                  The demo environment is being prepared. Please check back soon.
+              {demoAppUrl && (
+                <p className="mt-3 text-sm text-white/65">
+                  Read-only demo: username <strong className="text-white">admin</strong>, password{" "}
+                  <strong className="text-white">123456</strong>
                 </p>
               )}
+              <ul className="mt-10 grid max-w-xl gap-3 text-sm text-white/80 sm:grid-cols-2">
+                {[
+                  "One command sets up a MikroTik",
+                  "Your logo on the Wi-Fi portal",
+                  "Money goes to your M-Pesa account",
+                  "See which routers are down",
+                ].map((point) => (
+                  <li key={point} className="flex items-center gap-2">
+                    <Check className="h-4 w-4 shrink-0 text-[#34d399]" /> {point}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#66736e]">
-              <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#458363]" /> Set up at your pace
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <Check className="h-4 w-4 text-[#458363]" /> Built for MikroTik
-              </span>
-            </div>
+            <LandingPhone />
           </div>
+        </section>
 
-          <div className="relative z-10 mx-auto w-full max-w-[42rem] lg:ml-auto">
-            <div className="absolute -right-5 -top-7 h-36 w-36 rounded-full bg-[#d5e9d9] blur-2xl sm:-right-8" />
-            <div className="absolute -bottom-8 -left-8 h-40 w-40 rounded-full bg-[#dbe9df] blur-2xl" />
-            <div className="relative rounded-[1.7rem] border border-white/10 bg-[#14251f] p-3 shadow-[0_32px_90px_-32px_rgba(20,50,39,0.5)] sm:p-4">
-              <div className="rounded-[1.2rem] border border-white/10 bg-[#192d25] p-4 text-white sm:p-5">
+        <section className="mx-auto max-w-5xl px-5 pt-16 sm:px-8" aria-label="Operator console">
+          <h2 className="text-center font-display text-3xl font-semibold tracking-tight text-[#0f1e3d] sm:text-4xl">
+            And you watch it happen.
+          </h2>
+          <div className="relative mx-auto mt-8 w-full max-w-[42rem] pb-16">
+            <div className="relative rounded-[1.7rem] border border-white/10 bg-[#0c1733] p-3 shadow-[0_32px_90px_-32px_rgba(15,30,70,0.5)] sm:p-4">
+              <div className="rounded-[1.2rem] border border-white/10 bg-[#111f42] p-4 text-white sm:p-5">
                 <div className="flex items-center justify-between border-b border-white/10 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#294537] text-[#a6d9b6]">
+                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#1f356b] text-[#a9c7ff]">
                       <Activity className="h-5 w-5" />
                     </div>
                     <div>
@@ -356,8 +400,8 @@ function Landing() {
                       <p className="mt-0.5 text-xs text-white/50">ISP workspace · Live status</p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[#4c8062]/40 bg-[#244734] px-3 py-1.5 text-xs font-medium text-[#b8e3c2]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#72d092]" /> Monitoring
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[#3b6fd6]/40 bg-[#173061] px-3 py-1.5 text-xs font-medium text-[#c3d8ff]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#34d399]" /> Monitoring
                   </span>
                 </div>
 
@@ -368,13 +412,13 @@ function Landing() {
                       2<span className="ml-1 text-sm font-normal text-white/40">/ 4</span>
                     </p>
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-                      <div className="h-full w-1/2 rounded-full bg-[#77c790]" />
+                      <div className="h-full w-1/2 rounded-full bg-[#60a5fa]" />
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.045] p-3.5">
                     <p className="text-xs text-white/50">Active sessions</p>
                     <p className="mt-2 font-display text-2xl font-semibold tracking-tight">192</p>
-                    <p className="mt-2 text-[11px] text-[#9bd7a9]">Across all sites</p>
+                    <p className="mt-2 text-[11px] text-[#93c5fd]">Across all sites</p>
                   </div>
                   <div className="col-span-2 rounded-xl border border-white/[0.07] bg-white/[0.045] p-3.5 sm:col-span-1">
                     <p className="text-xs text-white/50">Payments today</p>
@@ -392,7 +436,7 @@ function Landing() {
                         <p className="text-sm font-medium">Router health</p>
                         <p className="mt-1 text-xs text-white/45">Status across your sites</p>
                       </div>
-                      <Router className="h-4 w-4 text-[#9acbaa]" />
+                      <Router className="h-4 w-4 text-[#93c5fd]" />
                     </div>
                     <ul className="mt-3 space-y-1.5">
                       {routers.slice(0, 3).map((router) => (
@@ -415,12 +459,12 @@ function Landing() {
                         <p className="text-sm font-medium">Recent activity</p>
                         <p className="mt-1 text-xs text-white/45">Payments received</p>
                       </div>
-                      <CreditCard className="h-4 w-4 text-[#9acbaa]" />
+                      <CreditCard className="h-4 w-4 text-[#93c5fd]" />
                     </div>
                     <ul className="mt-3 space-y-2.5">
                       {payments.slice(0, 3).map((payment) => (
                         <li key={payment.item} className="flex items-center gap-2">
-                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#294537] text-[#a6d9b6]">
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#1f356b] text-[#a9c7ff]">
                             <Check className="h-3.5 w-3.5" />
                           </span>
                           <span className="min-w-0 flex-1">
@@ -445,19 +489,19 @@ function Landing() {
           </div>
         </section>
 
-        <section id="features" className="border-y border-[#e5e9e4] bg-white/75">
+        <section id="features" className="scroll-mt-16 border-y border-[#e3e8f2] bg-white/75">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-24">
             <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
               <div>
-                <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#2563eb]">
                   ONE WORKSPACE
                 </p>
-                <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight text-[#142b26] sm:text-4xl">
+                <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight text-[#0f1e3d] sm:text-4xl">
                   Less tab-switching.
                   <br className="hidden sm:block" /> More network clarity.
                 </h2>
               </div>
-              <p className="max-w-md text-sm leading-6 text-[#68756f] sm:text-base">
+              <p className="max-w-md text-sm leading-6 text-[#5b6780] sm:text-base">
                 The tools to run day-to-day ISP operations, from router setup to customer payments,
                 connected in one place.
               </p>
@@ -466,16 +510,16 @@ function Landing() {
               {features.map(({ icon: Icon, title, body }, index) => (
                 <article
                   key={title}
-                  className={`group rounded-2xl border border-[#e4e9e4] bg-[#fbfcfa] p-6 transition-all hover:-translate-y-1 hover:border-[#c5d9cb] hover:shadow-[0_18px_40px_-28px_rgba(23,66,47,0.35)] ${index === 0 ? "lg:col-span-2 lg:flex lg:items-start lg:gap-6" : ""}`}
+                  className={`group rounded-2xl border border-[#e3e8f2] bg-[#fbfcfe] p-6 transition-all hover:-translate-y-1 hover:border-[#bfd0f7] hover:shadow-[0_18px_40px_-28px_rgba(29,78,216,0.35)] ${index === 0 ? "lg:col-span-2 lg:flex lg:items-start lg:gap-6" : ""}`}
                 >
-                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#e8f1e9] text-[#397353] transition-colors group-hover:bg-[#dcecdf]">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#e8efff] text-[#1d4ed8] transition-colors group-hover:bg-[#dbe6ff]">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div className={index === 0 ? "mt-4 lg:mt-0" : "mt-5"}>
-                    <h3 className="font-display text-lg font-semibold tracking-tight text-[#1a3028]">
+                    <h3 className="font-display text-lg font-semibold tracking-tight text-[#12213f]">
                       {title}
                     </h3>
-                    <p className="mt-2 text-sm leading-6 text-[#68756f]">{body}</p>
+                    <p className="mt-2 text-sm leading-6 text-[#5b6780]">{body}</p>
                   </div>
                 </article>
               ))}
@@ -483,31 +527,31 @@ function Landing() {
           </div>
         </section>
 
-        <section id="shop" className="border-b border-[#e5e9e4] bg-[#f7f8f6]">
+        <section id="shop" className="scroll-mt-16 border-b border-[#e3e8f2] bg-[#f6f8fc]">
           <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-24">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
               <div>
-                <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#2563eb]">
                   EQUIPMENT SHOP
                 </p>
-                <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight text-[#142b26] sm:text-4xl">
+                <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight text-[#0f1e3d] sm:text-4xl">
                   Hardware ready for your network.
                 </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#68756f] sm:text-base">
+                <p className="mt-3 max-w-2xl text-sm leading-6 text-[#5b6780] sm:text-base">
                   Browse routers, ONTs, access points and fiber essentials supplied by NetGrid. Shop
                   with guest checkout, pay with M-Pesa, track deliveries, or request a custom
                   quotation for a larger rollout.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Button asChild className="rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
+                <Button asChild className="rounded-full bg-[#1d4ed8] px-5 hover:bg-[#1e40af]">
                   <Link to="/marketplace">
                     <ShoppingBag className="mr-2 h-4 w-4" />
                     Browse marketplace
                   </Link>
                 </Button>
                 {canOrderFromConsole && (
-                  <Button asChild variant="outline" className="rounded-full border-[#cbd9d0] px-5">
+                  <Button asChild variant="outline" className="rounded-full border-[#cdd8ee] px-5">
                     <Link to="/tenant/shop">Order from console</Link>
                   </Button>
                 )}
@@ -526,8 +570,8 @@ function Landing() {
                     onClick={() => setSelectedCategory("all")}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                       selectedCategory === "all"
-                        ? "bg-[#153c32] text-white"
-                        : "border border-[#dce4dd] bg-white text-[#485953] hover:border-[#b7cbbd] hover:text-[#142b26]"
+                        ? "bg-[#1d4ed8] text-white"
+                        : "border border-[#d8e0ee] bg-white text-[#46526b] hover:border-[#b3c6f0] hover:text-[#0f1e3d]"
                     }`}
                   >
                     All ({products.length})
@@ -542,8 +586,8 @@ function Landing() {
                         onClick={() => setSelectedCategory(category)}
                         className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                           active
-                            ? "bg-[#153c32] text-white"
-                            : "border border-[#dce4dd] bg-white text-[#485953] hover:border-[#b7cbbd] hover:text-[#142b26]"
+                            ? "bg-[#1d4ed8] text-white"
+                            : "border border-[#d8e0ee] bg-white text-[#46526b] hover:border-[#b3c6f0] hover:text-[#0f1e3d]"
                         }`}
                       >
                         {SHOP_CATEGORY_LABELS[category] ?? category} ({count})
@@ -552,28 +596,28 @@ function Landing() {
                   })}
                 </div>
                 <div className="relative w-full sm:max-w-xs">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#74837d]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7690]" />
                   <Input
                     value={shopSearch}
                     onChange={(event) => setShopSearch(event.target.value)}
                     placeholder="Search routers, ONTs, SKU…"
                     aria-label="Search equipment"
-                    className="h-9 rounded-full border-[#dce4dd] bg-white pl-9 text-sm text-[#142b26] placeholder:text-[#7a8983]"
+                    className="h-9 rounded-full border-[#d8e0ee] bg-white pl-9 text-sm text-[#0f1e3d] placeholder:text-[#6b7690]"
                   />
                 </div>
               </div>
             )}
 
             {shopError ? (
-              <div className="mt-8 rounded-2xl border border-[#e4e9e4] bg-white p-6 text-center">
-                <p className="text-sm font-semibold text-[#1a3028]">
+              <div className="mt-8 rounded-2xl border border-[#e3e8f2] bg-white p-6 text-center">
+                <p className="text-sm font-semibold text-[#12213f]">
                   The equipment catalogue could not be loaded right now.
                 </p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="mt-3 rounded-full border-[#cbd9d0]"
+                  className="mt-3 rounded-full border-[#cdd8ee]"
                   onClick={() => void refetchShop()}
                 >
                   Try again
@@ -584,30 +628,30 @@ function Landing() {
                 {[0, 1, 2].map((item) => (
                   <div
                     key={item}
-                    className="h-60 animate-pulse rounded-2xl border border-[#e4e9e4] bg-white/80"
+                    className="h-60 animate-pulse rounded-2xl border border-[#e3e8f2] bg-white/80"
                   />
                 ))}
               </div>
             ) : products.length === 0 ? (
-              <div className="mt-8 rounded-2xl border border-dashed border-[#cdd9cf] bg-white/70 p-10 text-center">
-                <Package className="mx-auto h-8 w-8 text-[#54836a]" />
-                <h3 className="mt-3 font-display text-lg font-semibold text-[#1a3028]">
+              <div className="mt-8 rounded-2xl border border-dashed border-[#cbd6ea] bg-white/70 p-10 text-center">
+                <Package className="mx-auto h-8 w-8 text-[#2563eb]" />
+                <h3 className="mt-3 font-display text-lg font-semibold text-[#12213f]">
                   Catalogue is being stocked
                 </h3>
-                <p className="mt-1 text-sm text-[#68756f]">
+                <p className="mt-1 text-sm text-[#5b6780]">
                   Check back soon for available routers, ONTs and network hardware.
                 </p>
               </div>
             ) : filteredProducts.length === 0 ? (
-              <div className="mt-8 rounded-2xl border border-dashed border-[#cdd9cf] bg-white/70 p-10 text-center">
-                <p className="font-display text-base font-semibold text-[#1a3028]">
+              <div className="mt-8 rounded-2xl border border-dashed border-[#cbd6ea] bg-white/70 p-10 text-center">
+                <p className="font-display text-base font-semibold text-[#12213f]">
                   No equipment matched your filter.
                 </p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="mt-3 rounded-full border-[#cbd9d0]"
+                  className="mt-3 rounded-full border-[#cdd8ee]"
                   onClick={() => {
                     setSelectedCategory("all");
                     setShopSearch("");
@@ -623,7 +667,7 @@ function Landing() {
                   return (
                     <article
                       key={product.id}
-                      className="group flex min-h-60 flex-col rounded-2xl border border-[#e4e9e4] bg-[#fbfcfa] p-5 transition-all hover:-translate-y-1 hover:border-[#c5d9cb] hover:shadow-[0_18px_40px_-28px_rgba(23,66,47,0.35)]"
+                      className="group flex min-h-60 flex-col rounded-2xl border border-[#e3e8f2] bg-[#fbfcfe] p-5 transition-all hover:-translate-y-1 hover:border-[#bfd0f7] hover:shadow-[0_18px_40px_-28px_rgba(29,78,216,0.35)]"
                     >
                       <div className="relative">
                         <ShopProductThumbnail
@@ -634,32 +678,32 @@ function Landing() {
                         />
                         <Badge
                           variant="outline"
-                          className="absolute right-2.5 top-2.5 border-[#d7e3da] bg-white/95 text-[#355346]"
+                          className="absolute right-2.5 top-2.5 border-[#d8e0ee] bg-white/95 text-[#33415c]"
                         >
                           {SHOP_CATEGORY_LABELS[product.category] ?? "Equipment"}
                         </Badge>
                       </div>
                       <div className="mt-4 flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6e7e78]">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#66718a]">
                           {product.sku}
                         </p>
-                        <h3 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#1a3028]">
+                        <h3 className="mt-1 font-display text-lg font-semibold tracking-tight text-[#12213f]">
                           {product.name}
                         </h3>
                         {product.description && (
-                          <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#68756f]">
+                          <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#5b6780]">
                             {product.description}
                           </p>
                         )}
                       </div>
-                      <div className="mt-5 flex items-end justify-between gap-3 border-t border-[#e8ece8] pt-4">
+                      <div className="mt-5 flex items-end justify-between gap-3 border-t border-[#e7ebf3] pt-4">
                         <div>
-                          <p className="font-display text-lg font-semibold text-[#142b26]">
+                          <p className="font-display text-lg font-semibold text-[#0f1e3d]">
                             {formatShopKes(product.price_kes)}
                           </p>
                           <p
                             className={`mt-0.5 text-xs font-medium ${
-                              inStock ? "text-[#397353]" : "text-[#8b5e54]"
+                              inStock ? "text-[#1d4ed8]" : "text-[#8b5e54]"
                             }`}
                           >
                             {inStock ? `${product.available_stock} in stock` : "Out of stock"}
@@ -670,7 +714,7 @@ function Landing() {
                             size="sm"
                             variant="outline"
                             disabled
-                            className="rounded-full border-[#dce4dd]"
+                            className="rounded-full border-[#d8e0ee]"
                           >
                             Out of stock
                           </Button>
@@ -678,7 +722,7 @@ function Landing() {
                           <Button
                             asChild
                             size="sm"
-                            className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]"
+                            className="rounded-full bg-[#1d4ed8] px-4 hover:bg-[#1e40af]"
                           >
                             <Link to="/tenant/shop" search={{ product: product.id }}>
                               Order in console
@@ -689,7 +733,7 @@ function Landing() {
                           <Button
                             asChild
                             size="sm"
-                            className="rounded-full bg-[#153c32] px-4 hover:bg-[#205747]"
+                            className="rounded-full bg-[#1d4ed8] px-4 hover:bg-[#1e40af]"
                           >
                             <Link to="/marketplace">
                               Shop now
@@ -706,21 +750,21 @@ function Landing() {
           </div>
         </section>
 
-        <section id="track-order" className="border-b border-[#e5e9e4] bg-white/75">
+        <section id="track-order" className="scroll-mt-16 border-b border-[#e3e8f2] bg-white/75">
           <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:px-12">
             <div>
-              <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+              <p className="text-xs font-semibold tracking-[0.16em] text-[#2563eb]">
                 ORDER TRACKING
               </p>
-              <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#142b26]">
+              <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#0f1e3d]">
                 Know where your equipment is.
               </h2>
-              <p className="mt-3 text-sm leading-6 text-[#68756f]">
+              <p className="mt-3 text-sm leading-6 text-[#5b6780]">
                 Enter the order number and M-Pesa phone used at checkout to view payment, courier
                 details, and the latest delivery updates.
               </p>
             </div>
-            <div className="rounded-2xl border border-[#e4e9e4] bg-[#fbfcfa] p-5 sm:p-6">
+            <div className="rounded-2xl border border-[#e3e8f2] bg-[#fbfcfe] p-5 sm:p-6">
               <form
                 className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
                 onSubmit={(event) => {
@@ -729,18 +773,18 @@ function Landing() {
                 }}
               >
                 <label className="space-y-1.5 text-sm">
-                  <span className="font-medium text-[#1a3028]">Order number</span>
+                  <span className="font-medium text-[#12213f]">Order number</span>
                   <Input
                     required
                     maxLength={40}
                     value={trackingOrderNumber}
                     onChange={(event) => setTrackingOrderNumber(event.target.value)}
                     placeholder="DS-YYMMDD-XXXXXXXX"
-                    className="border-[#dce4dd] bg-white text-[#142b26]"
+                    className="border-[#d8e0ee] bg-white text-[#0f1e3d]"
                   />
                 </label>
                 <label className="space-y-1.5 text-sm">
-                  <span className="font-medium text-[#1a3028]">Checkout phone</span>
+                  <span className="font-medium text-[#12213f]">Checkout phone</span>
                   <Input
                     required
                     type="tel"
@@ -748,13 +792,13 @@ function Landing() {
                     value={trackingPhone}
                     onChange={(event) => setTrackingPhone(event.target.value)}
                     placeholder="07XX XXX XXX"
-                    className="border-[#dce4dd] bg-white text-[#142b26]"
+                    className="border-[#d8e0ee] bg-white text-[#0f1e3d]"
                   />
                 </label>
                 <Button
                   type="submit"
                   disabled={trackOrder.isPending}
-                  className="bg-[#153c32] hover:bg-[#205747]"
+                  className="bg-[#1d4ed8] hover:bg-[#1e40af]"
                 >
                   {trackOrder.isPending ? "Looking up…" : "Track order"}
                 </Button>
@@ -766,11 +810,11 @@ function Landing() {
                 </p>
               )}
               {trackOrder.data && (
-                <article className="mt-5 space-y-4 rounded-xl border border-[#e4e9e4] bg-white p-4">
+                <article className="mt-5 space-y-4 rounded-xl border border-[#e3e8f2] bg-white p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs uppercase tracking-wide text-[#68756f]">Order</p>
-                      <h3 className="mt-1 font-semibold text-[#142b26]">
+                      <p className="text-xs uppercase tracking-wide text-[#5b6780]">Order</p>
+                      <h3 className="mt-1 font-semibold text-[#0f1e3d]">
                         {trackOrder.data.order_number}
                       </h3>
                     </div>
@@ -785,8 +829,8 @@ function Landing() {
                     estimatedDeliveryAt={trackOrder.data.estimated_delivery_at}
                     events={trackOrder.data.events}
                   />
-                  <div className="flex items-start gap-2 text-sm text-[#52615d]">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#397353]" />
+                  <div className="flex items-start gap-2 text-sm text-[#4b5870]">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#1d4ed8]" />
                     <span>
                       {[
                         trackOrder.data.delivery_address,
@@ -800,15 +844,15 @@ function Landing() {
                   <div className="space-y-2 border-t pt-3">
                     {trackOrder.data.items.map((item) => (
                       <div key={item.id} className="flex justify-between gap-3 text-sm">
-                        <span className="text-[#68756f]">
+                        <span className="text-[#5b6780]">
                           {item.quantity} × {item.product_name}
                         </span>
-                        <span className="font-medium text-[#1a3028]">
+                        <span className="font-medium text-[#12213f]">
                           {formatShopKes(item.line_total_kes)}
                         </span>
                       </div>
                     ))}
-                    <div className="flex justify-between border-t pt-2 text-sm font-semibold text-[#142b26]">
+                    <div className="flex justify-between border-t pt-2 text-sm font-semibold text-[#0f1e3d]">
                       <span>Total</span>
                       <span>{formatShopKes(trackOrder.data.total_kes)}</span>
                     </div>
@@ -821,20 +865,20 @@ function Landing() {
 
         <section
           id="how-it-works"
-          className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:px-12 lg:py-24"
+          className="scroll-mt-16 mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:px-12 lg:py-24"
         >
           <div>
-            <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+            <p className="text-xs font-semibold tracking-[0.16em] text-[#2563eb]">
               GET UP AND RUNNING
             </p>
-            <h2 className="mt-3 max-w-md font-display text-3xl font-semibold tracking-tight text-[#142b26] sm:text-4xl">
+            <h2 className="mt-3 max-w-md font-display text-3xl font-semibold tracking-tight text-[#0f1e3d] sm:text-4xl">
               Your next step is a simple one.
             </h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-[#68756f] sm:text-base">
+            <p className="mt-4 max-w-md text-sm leading-6 text-[#5b6780] sm:text-base">
               Create your workspace and configure your services when you’re ready. No approval queue
               to hold up setup.
             </p>
-            <Button asChild className="mt-7 rounded-full bg-[#153c32] px-5 hover:bg-[#205747]">
+            <Button asChild className="mt-7 rounded-full bg-[#1d4ed8] px-5 hover:bg-[#1e40af]">
               <Link to="/signup" search={{ demo: false }}>
                 Start setting up <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
@@ -844,29 +888,32 @@ function Landing() {
             {steps.map((step, index) => (
               <li
                 key={step.title}
-                className="flex gap-5 rounded-2xl border border-[#e4e9e4] bg-white/75 p-5 sm:p-6"
+                className="flex gap-5 rounded-2xl border border-[#e3e8f2] bg-white/75 p-5 sm:p-6"
               >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8f1e9] font-display text-sm font-semibold text-[#397353]">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e8efff] font-display text-sm font-semibold text-[#1d4ed8]">
                   0{index + 1}
                 </span>
                 <div>
-                  <h3 className="font-display text-lg font-semibold tracking-tight text-[#1a3028]">
+                  <h3 className="font-display text-lg font-semibold tracking-tight text-[#12213f]">
                     {step.title}
                   </h3>
-                  <p className="mt-1.5 text-sm leading-6 text-[#68756f]">{step.body}</p>
+                  <p className="mt-1.5 text-sm leading-6 text-[#5b6780]">{step.body}</p>
                 </div>
               </li>
             ))}
           </ol>
         </section>
 
-        <section id="pricing" className="mx-auto max-w-7xl px-5 pb-20 sm:px-8 lg:px-12 lg:pb-24">
-          <div className="relative overflow-hidden rounded-[1.75rem] bg-[#18352b] px-6 py-8 text-white sm:px-10 sm:py-10 lg:px-12">
+        <section
+          id="pricing"
+          className="scroll-mt-16 mx-auto max-w-7xl px-5 pb-20 sm:px-8 lg:px-12 lg:pb-24"
+        >
+          <div className="relative overflow-hidden rounded-[1.75rem] bg-[#12213f] px-6 py-8 text-white sm:px-10 sm:py-10 lg:px-12">
             <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border border-white/[0.08]" />
             <div className="pointer-events-none absolute -right-5 -top-14 h-52 w-52 rounded-full border border-white/[0.08]" />
             <div className="relative grid gap-8 lg:grid-cols-[1fr_0.85fr] lg:items-center">
               <div>
-                <p className="text-xs font-semibold tracking-[0.16em] text-[#a9d8b7]">
+                <p className="text-xs font-semibold tracking-[0.16em] text-[#a9c7ff]">
                   CLEAR MONTHLY COMMISSION
                 </p>
                 <h2 className="mt-3 max-w-xl font-display text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -896,19 +943,19 @@ function Landing() {
         </section>
 
         <section className="mx-auto max-w-7xl px-5 pb-20 sm:px-8 lg:px-12">
-          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#e2e9e1] bg-[#edf4ee] p-6 sm:flex-row sm:items-center sm:p-9">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#dbe4f6] bg-[#edf2ff] p-6 sm:flex-row sm:items-center sm:p-9">
             <div>
-              <p className="text-xs font-semibold tracking-[0.16em] text-[#54836a]">
+              <p className="text-xs font-semibold tracking-[0.16em] text-[#2563eb]">
                 READY WHEN YOU ARE
               </p>
-              <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#142b26] sm:text-3xl">
+              <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#0f1e3d] sm:text-3xl">
                 Bring your network into focus.
               </h2>
             </div>
             <Button
               asChild
               size="lg"
-              className="shrink-0 rounded-full bg-[#153c32] px-6 hover:bg-[#205747]"
+              className="shrink-0 rounded-full bg-[#1d4ed8] px-6 hover:bg-[#1e40af]"
             >
               <Link to="/signup" search={{ demo: false }}>
                 Create ISP account <ArrowUpRight className="ml-2 h-4 w-4" />
@@ -918,18 +965,18 @@ function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-[#e5e9e4] bg-white/60">
+      <footer className="border-t border-[#e3e8f2] bg-white/60">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8 lg:px-12">
-          <Brand className="text-[#1b3028]" />
-          <p className="text-sm text-[#78837e]">
+          <Brand className="text-[#12213f]" />
+          <p className="text-sm text-[#6b7690]">
             © {new Date().getFullYear()} NetGrid. Built for better-connected communities.
           </p>
-          <Link to="/privacy" className="text-sm font-medium text-[#426451] hover:underline">
+          <Link to="/privacy" className="text-sm font-medium text-[#33507f] hover:underline">
             Privacy Policy
           </Link>
           <Link
             to="/login"
-            className="inline-flex items-center gap-1 text-sm font-medium text-[#426451] hover:text-[#173d30]"
+            className="inline-flex items-center gap-1 text-sm font-medium text-[#33507f] hover:text-[#1e3a8a]"
           >
             Sign in <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
