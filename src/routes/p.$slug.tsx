@@ -61,6 +61,7 @@ import {
   type PortalThemeDef,
 } from "@/lib/portal-themes";
 import { STK_RETRY_WAIT_MS } from "@/lib/stk-result";
+import { useRememberedPhone } from "@/hooks/use-remembered-phone";
 
 export const Route = createFileRoute("/p/$slug")({
   head: () => ({
@@ -604,7 +605,13 @@ function BuyFlow({
   layout: PortalLayout;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const [phone, setPhone] = useState("");
+  const {
+    phone,
+    setPhone,
+    saved: phoneSaved,
+    remember: rememberPhone,
+    forget: forgetPhone,
+  } = useRememberedPhone(slug);
   const [tvMac, setTvMac] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [paymentId, setPaymentId] = useState<string | null>(null);
@@ -637,6 +644,7 @@ function BuyFlow({
       }
       if (typeof json.paymentId !== "string" || typeof json.checkoutRequestId !== "string")
         throw new Error("We could not confirm the payment request. Please try again.");
+      rememberPhone();
       setPaymentId(json.paymentId);
       setCheckoutRequestId(json.checkoutRequestId);
       setCheckoutOpen(false);
@@ -792,6 +800,15 @@ function BuyFlow({
                 <p className="text-xs text-muted-foreground">
                   Enter the number for the payment prompt, e.g. 0712 345 678.
                 </p>
+                {phoneSaved && (
+                  <button
+                    type="button"
+                    onClick={forgetPhone}
+                    className="mt-1 text-xs underline underline-offset-4"
+                  >
+                    Not your number? Forget it
+                  </button>
+                )}
               </div>
               <div className="rounded-lg bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
                 Payment to <span className="font-medium text-foreground">{payeeName}</span>. The
@@ -1346,7 +1363,13 @@ function TvFlow({
 }) {
   const [mac, setMac] = useState("");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const {
+    phone,
+    setPhone,
+    saved: phoneSaved,
+    remember: rememberPhone,
+    forget: forgetPhone,
+  } = useRememberedPhone(slug);
   const [picked, setPicked] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
@@ -1397,6 +1420,7 @@ function TvFlow({
       if (typeof json.paymentId !== "string" || typeof json.checkoutRequestId !== "string")
         throw new Error("We could not confirm the payment request. Please try again.");
       setRandomized(!!json.randomizedMac);
+      rememberPhone();
       setPaymentId(json.paymentId);
       setCheckoutRequestId(json.checkoutRequestId);
       toast.success("Check your phone for the M-Pesa prompt");
@@ -1487,6 +1511,15 @@ function TvFlow({
           <p className="mt-2 text-xs text-muted-foreground">
             M-Pesa payment to <span className="font-medium text-foreground">{payeeName}</span>.
           </p>
+          {phoneSaved && (
+            <button
+              type="button"
+              onClick={forgetPhone}
+              className="mt-1 text-xs underline underline-offset-4"
+            >
+              Not your number? Forget it
+            </button>
+          )}
         </div>
       </div>
 

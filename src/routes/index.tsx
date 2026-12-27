@@ -282,14 +282,16 @@ function Landing() {
               size="sm"
               className="text-white/85 hover:bg-white/10 hover:text-white"
             >
-              <Link to="/login">Sign in</Link>
+              <Link preload="intent" to="/login">
+                Sign in
+              </Link>
             </Button>
             <Button
               asChild
               size="sm"
               className="rounded-full bg-white px-4 text-[#0a1430] hover:bg-[#dbe6ff]"
             >
-              <Link to="/signup" search={{ demo: false }}>
+              <Link preload="intent" to="/signup" search={{ demo: false }}>
                 Get started
               </Link>
             </Button>
@@ -343,7 +345,7 @@ function Landing() {
                   size="lg"
                   className="h-12 rounded-full bg-[#3b82f6] px-6 text-base text-white hover:bg-[#2563eb]"
                 >
-                  <Link to="/signup" search={{ demo: false }}>
+                  <Link preload="intent" to="/signup" search={{ demo: false }}>
                     Create your workspace <ArrowRight className="ml-2 h-4 w-4" />
                   </Link>
                 </Button>
@@ -545,7 +547,7 @@ function Landing() {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <Button asChild className="rounded-full bg-[#1d4ed8] px-5 hover:bg-[#1e40af]">
-                  <Link to="/marketplace">
+                  <Link preload="intent" to="/marketplace">
                     <ShoppingBag className="mr-2 h-4 w-4" />
                     Browse marketplace
                   </Link>
@@ -735,7 +737,7 @@ function Landing() {
                             size="sm"
                             className="rounded-full bg-[#1d4ed8] px-4 hover:bg-[#1e40af]"
                           >
-                            <Link to="/marketplace">
+                            <Link preload="intent" to="/marketplace">
                               Shop now
                               <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                             </Link>
@@ -879,7 +881,7 @@ function Landing() {
               to hold up setup.
             </p>
             <Button asChild className="mt-7 rounded-full bg-[#1d4ed8] px-5 hover:bg-[#1e40af]">
-              <Link to="/signup" search={{ demo: false }}>
+              <Link preload="intent" to="/signup" search={{ demo: false }}>
                 Start setting up <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -957,7 +959,7 @@ function Landing() {
               size="lg"
               className="shrink-0 rounded-full bg-[#1d4ed8] px-6 hover:bg-[#1e40af]"
             >
-              <Link to="/signup" search={{ demo: false }}>
+              <Link preload="intent" to="/signup" search={{ demo: false }}>
                 Create ISP account <ArrowUpRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -971,10 +973,15 @@ function Landing() {
           <p className="text-sm text-[#6b7690]">
             © {new Date().getFullYear()} NetGrid. Built for better-connected communities.
           </p>
-          <Link to="/privacy" className="text-sm font-medium text-[#33507f] hover:underline">
+          <Link
+            preload="intent"
+            to="/privacy"
+            className="text-sm font-medium text-[#33507f] hover:underline"
+          >
             Privacy Policy
           </Link>
           <Link
+            preload="intent"
             to="/login"
             className="inline-flex items-center gap-1 text-sm font-medium text-[#33507f] hover:text-[#1e3a8a]"
           >
