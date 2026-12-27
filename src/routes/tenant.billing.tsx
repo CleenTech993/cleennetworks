@@ -2,8 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Printer, ReceiptText } from "lucide-react";
+import { AlertCircle, Loader2, Printer, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
+import { InvoicePromptStatus } from "@/components/invoice-prompt-status";
 import { InvoiceSheet, type InvoiceSheetProps } from "@/components/invoice-sheet";
 import { EmptyState, PageHeader } from "@/components/dashboard-shell";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +78,7 @@ function TenantBilling() {
     },
     refetchInterval: 10_000,
   });
+  const [prompts, setPrompts] = useState<Record<string, string>>({});
   const submitReceipt = useMutation({
     mutationFn: ({ invoiceId, receipt }: { invoiceId: string; receipt: string }) =>
       submitPlatformInvoiceReceipt({ data: { invoiceId, receipt } }),
@@ -90,7 +92,8 @@ function TenantBilling() {
   const requestStk = useMutation({
     mutationFn: ({ invoiceId, phone }: { invoiceId: string; phone: string }) =>
       requestPlatformInvoiceStkPush({ data: { invoiceId, phone } }),
-    onSuccess: (_result, variables) => {
+    onSuccess: (result, variables) => {
+      setPrompts((current) => ({ ...current, [variables.invoiceId]: result.paymentId }));
       toast.success("M-Pesa prompt sent. Check the phone and enter your PIN.");
       void queryClient.invalidateQueries({ queryKey: ["tenant-platform-invoices", tenantId] });
       setPhones((current) => ({ ...current, [variables.invoiceId]: variables.phone }));
@@ -472,10 +475,19 @@ function TenantBilling() {
                                   })
                                 }
                                 disabled={
-                                  requestStk.isPending || !(phones[invoice.id] ?? "").trim()
+                                  requestStk.isPending ||
+                                  !!prompts[invoice.id] ||
+                                  !(phones[invoice.id] ?? "").trim()
                                 }
                               >
-                                {requestStk.isPending ? "Sending prompt…" : "Pay with M-Pesa"}
+                                {(requestStk.isPending || prompts[invoice.id]) && (
+                                  <Loader2 className="animate-spin" aria-hidden="true" />
+                                )}
+                                {requestStk.isPending
+                                  ? "Sending prompt…"
+                                  : prompts[invoice.id]
+                                    ? "Waiting for payment…"
+                                    : "Pay with M-Pesa"}
                               </Button>
                             </div>
                           </div>
@@ -515,6 +527,14 @@ function TenantBilling() {
                           {submitReceipt.isPending ? "Submitting…" : "Submit code"}
                         </Button>
                       </div>
+                    )}
+
+                    {prompts[invoice.id] && (
+                      <InvoicePromptStatus
+                        key={prompts[invoice.id]}
+                        paymentId={prompts[invoice.id]}
+                        onSettled={() => setPrompts(({ [invoice.id]: _done, ...rest }) => rest)}
+                      />
                     )}
 
                     <div className="no-print mt-4 flex items-start gap-2 border-t pt-3 text-xs text-muted-foreground">

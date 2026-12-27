@@ -410,3 +410,32 @@ export const confirmPlatformInvoiceReceipt = createServerFn({ method: "POST" })
     if (!updated) throw new Error("The submitted code changed; reload the invoice and try again.");
     return { confirmed: true };
   });
+
+export const getPlatformStkStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: { paymentId: string }) =>
+    z.object({ paymentId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const tenantId = await tenantBillingId(context.userId);
+    const { data: payment, error } = await supabaseAdmin
+      .from("platform_stk_payments")
+      .select("status,invoice_id")
+      .eq("id", data.paymentId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!payment) throw new Error("Payment not found.");
+    const { data: invoice, error: invoiceError } = await supabaseAdmin
+      .from("platform_commissions")
+      .select("status")
+      .eq("id", payment.invoice_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (invoiceError) throw invoiceError;
+    if (!invoice) throw new Error("Payment not found.");
+    if (invoice.status === "collected") return { state: "paid" as const };
+    if (payment.status === "failed") return { state: "failed" as const };
+    // Money arrived but the invoice was not settled, e.g. a different amount.
+    if (payment.status === "completed") return { state: "review" as const };
+    return { state: "waiting" as const };
+  });
