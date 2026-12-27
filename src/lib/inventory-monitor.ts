@@ -9,7 +9,7 @@
 //
 // Pure functions (no env / DB) so they can be unit-tested.
 
-export const MONITOR_SCRIPT_VERSION = "v1";
+export const MONITOR_SCRIPT_VERSION = "v2";
 /** Each device is tagged on the router with this prefix in the netwatch comment. */
 export const NETWATCH_PREFIX = "nginv:";
 /** More than this per router is cut off (one report URL must stay short enough for RouterOS). */
@@ -43,6 +43,17 @@ const REPORTER_SOURCE = [
   '  :if ($s = "up" || $s = "down") do={',
   "    :local v 0",
   '    :if ($s = "up") do={ :set v 1 }',
+  // Some devices ignore ping: a neighbour announcement, or their MAC live on a bridge port, also counts.
+  "    :if ($v = 0) do={",
+  "      :do {",
+  "        :local h [/tool netwatch get $n host]",
+  "        :if ([:len [/ip neighbor find where address=$h]] > 0) do={ :set v 1 }",
+  "        :foreach a in=[/ip arp find where address=$h] do={",
+  "          :local m [/ip arp get $a mac-address]",
+  "          :if ([:len [/interface bridge host find where mac-address=$m and local=no]] > 0) do={ :set v 1 }",
+  "        }",
+  "      } on-error={}",
+  "    }",
   `    :set out ($out . [:pick $c ${NETWATCH_PREFIX.length} [:len $c]] . "~" . $v . ",")`,
   "    :if ([:len $out] > 1500) do={",
   '      :do { /tool fetch url=($ngInvUrl . "?r=" . $out) mode=https keep-result=no } on-error={}',
