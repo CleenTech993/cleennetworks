@@ -315,8 +315,8 @@ export const registerPlatformC2bCallbacks = createServerFn({ method: "POST" })
       );
     }
     const token = config.c2b_callback_token || randomBytes(32).toString("hex");
-    const validationUrl = `${baseUrl}/api/public/mpesa/platform-c2b-validation/${token}`;
-    const confirmationUrl = `${baseUrl}/api/public/mpesa/platform-c2b/${token}`;
+    const validationUrl = `${baseUrl}/api/public/c2b/platform-check/${token}`;
+    const confirmationUrl = `${baseUrl}/api/public/c2b/platform/${token}`;
 
     if (!config.c2b_callback_token) {
       const { error: saveTokenError } = await supabaseAdmin

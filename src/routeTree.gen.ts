@@ -90,6 +90,8 @@ import { Route as ApiPublicPortalSlugRouteImport } from './routes/api/public/por
 import { Route as ApiPublicRouterSupportSessionsSessionIdRouteImport } from './routes/api/public/router-support-sessions.$sessionId'
 import { Route as ApiPublicStatusSlugRouteImport } from './routes/api/public/status.$slug'
 import { Route as ApiTenantDomainsVerifyRouteImport } from './routes/api/tenant/domains/verify'
+import { Route as ApiPublicC2bPlatformCheckTokenRouteImport } from './routes/api/public/c2b/platform-check.$token'
+import { Route as ApiPublicC2bPlatformTokenRouteImport } from './routes/api/public/c2b/platform.$token'
 import { Route as ApiPublicMpesaCallbackTenantIdRouteImport } from './routes/api/public/mpesa/callback.$tenantId'
 import { Route as ApiPublicMpesaPlatformC2bValidationTokenRouteImport } from './routes/api/public/mpesa/platform-c2b-validation.$token'
 import { Route as ApiPublicMpesaPlatformC2bTokenRouteImport } from './routes/api/public/mpesa/platform-c2b.$token'
@@ -118,6 +120,8 @@ import { Route as ApiPublicRouterPppoeTokenRouteImport } from './routes/api/publ
 import { Route as ApiPublicRouterSyncTokenRouteImport } from './routes/api/public/router/sync.$token'
 import { Route as ApiPublicMpesaC2bValidationTenantIdShortcodeRouteImport } from './routes/api/public/mpesa/c2b-validation.$tenantId.$shortcode'
 import { Route as ApiPublicMpesaC2bTenantIdShortcodeRouteImport } from './routes/api/public/mpesa/c2b.$tenantId.$shortcode'
+import { Route as ApiPublicC2bTenantCheckTenantIdShortcodeTokenRouteImport } from './routes/api/public/c2b/tenant-check.$tenantId.$shortcode.$token'
+import { Route as ApiPublicC2bTenantTenantIdShortcodeTokenRouteImport } from './routes/api/public/c2b/tenant.$tenantId.$shortcode.$token'
 import { Route as ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRouteImport } from './routes/api/public/mpesa/c2b-validation.$tenantId.$shortcode.$token'
 import { Route as ApiPublicMpesaC2bTenantIdShortcodeTokenRouteImport } from './routes/api/public/mpesa/c2b.$tenantId.$shortcode.$token'
 
@@ -529,6 +533,18 @@ const ApiTenantDomainsVerifyRoute = ApiTenantDomainsVerifyRouteImport.update({
   path: '/api/tenant/domains/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicC2bPlatformCheckTokenRoute =
+  ApiPublicC2bPlatformCheckTokenRouteImport.update({
+    id: '/api/public/c2b/platform-check/$token',
+    path: '/api/public/c2b/platform-check/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicC2bPlatformTokenRoute =
+  ApiPublicC2bPlatformTokenRouteImport.update({
+    id: '/api/public/c2b/platform/$token',
+    path: '/api/public/c2b/platform/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMpesaCallbackTenantIdRoute =
   ApiPublicMpesaCallbackTenantIdRouteImport.update({
     id: '/api/public/mpesa/callback/$tenantId',
@@ -696,6 +712,18 @@ const ApiPublicMpesaC2bTenantIdShortcodeRoute =
     path: '/api/public/mpesa/c2b/$tenantId/$shortcode',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute =
+  ApiPublicC2bTenantCheckTenantIdShortcodeTokenRouteImport.update({
+    id: '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token',
+    path: '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicC2bTenantTenantIdShortcodeTokenRoute =
+  ApiPublicC2bTenantTenantIdShortcodeTokenRouteImport.update({
+    id: '/api/public/c2b/tenant/$tenantId/$shortcode/$token',
+    path: '/api/public/c2b/tenant/$tenantId/$shortcode/$token',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRoute =
   ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRouteImport.update({
     id: '/$token',
@@ -791,6 +819,8 @@ export interface FileRoutesByFullPath {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
+  '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
   '/api/public/mpesa/platform-c2b-validation/$token': typeof ApiPublicMpesaPlatformC2bValidationTokenRoute
   '/api/public/mpesa/platform-c2b/$token': typeof ApiPublicMpesaPlatformC2bTokenRoute
@@ -819,6 +849,8 @@ export interface FileRoutesByFullPath {
   '/api/public/router/sync/$token': typeof ApiPublicRouterSyncTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeRouteWithChildren
   '/api/public/mpesa/c2b/$tenantId/$shortcode': typeof ApiPublicMpesaC2bTenantIdShortcodeRouteWithChildren
+  '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute
+  '/api/public/c2b/tenant/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bTenantIdShortcodeTokenRoute
 }
@@ -901,6 +933,8 @@ export interface FileRoutesByTo {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
+  '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
   '/api/public/mpesa/platform-c2b-validation/$token': typeof ApiPublicMpesaPlatformC2bValidationTokenRoute
   '/api/public/mpesa/platform-c2b/$token': typeof ApiPublicMpesaPlatformC2bTokenRoute
@@ -929,6 +963,8 @@ export interface FileRoutesByTo {
   '/api/public/router/sync/$token': typeof ApiPublicRouterSyncTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeRouteWithChildren
   '/api/public/mpesa/c2b/$tenantId/$shortcode': typeof ApiPublicMpesaC2bTenantIdShortcodeRouteWithChildren
+  '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute
+  '/api/public/c2b/tenant/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bTenantIdShortcodeTokenRoute
 }
@@ -1015,6 +1051,8 @@ export interface FileRoutesById {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
+  '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
   '/api/public/mpesa/platform-c2b-validation/$token': typeof ApiPublicMpesaPlatformC2bValidationTokenRoute
   '/api/public/mpesa/platform-c2b/$token': typeof ApiPublicMpesaPlatformC2bTokenRoute
@@ -1043,6 +1081,8 @@ export interface FileRoutesById {
   '/api/public/router/sync/$token': typeof ApiPublicRouterSyncTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeRouteWithChildren
   '/api/public/mpesa/c2b/$tenantId/$shortcode': typeof ApiPublicMpesaC2bTenantIdShortcodeRouteWithChildren
+  '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute
+  '/api/public/c2b/tenant/$tenantId/$shortcode/$token': typeof ApiPublicC2bTenantTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bValidationTenantIdShortcodeTokenRoute
   '/api/public/mpesa/c2b/$tenantId/$shortcode/$token': typeof ApiPublicMpesaC2bTenantIdShortcodeTokenRoute
 }
@@ -1130,6 +1170,8 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/public/c2b/platform-check/$token'
+    | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
     | '/api/public/mpesa/platform-c2b-validation/$token'
     | '/api/public/mpesa/platform-c2b/$token'
@@ -1158,6 +1200,8 @@ export interface FileRouteTypes {
     | '/api/public/router/sync/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode'
+    | '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+    | '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode/$token'
   fileRoutesByTo: FileRoutesByTo
@@ -1240,6 +1284,8 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/public/c2b/platform-check/$token'
+    | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
     | '/api/public/mpesa/platform-c2b-validation/$token'
     | '/api/public/mpesa/platform-c2b/$token'
@@ -1268,6 +1314,8 @@ export interface FileRouteTypes {
     | '/api/public/router/sync/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode'
+    | '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+    | '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode/$token'
   id:
@@ -1353,6 +1401,8 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/public/c2b/platform-check/$token'
+    | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
     | '/api/public/mpesa/platform-c2b-validation/$token'
     | '/api/public/mpesa/platform-c2b/$token'
@@ -1381,6 +1431,8 @@ export interface FileRouteTypes {
     | '/api/public/router/sync/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode'
+    | '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+    | '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token'
     | '/api/public/mpesa/c2b/$tenantId/$shortcode/$token'
   fileRoutesById: FileRoutesById
@@ -1418,6 +1470,8 @@ export interface RootRouteChildren {
   ApiPublicRouterSupportSessionsSessionIdRoute: typeof ApiPublicRouterSupportSessionsSessionIdRoute
   ApiPublicStatusSlugRoute: typeof ApiPublicStatusSlugRoute
   ApiTenantDomainsVerifyRoute: typeof ApiTenantDomainsVerifyRoute
+  ApiPublicC2bPlatformCheckTokenRoute: typeof ApiPublicC2bPlatformCheckTokenRoute
+  ApiPublicC2bPlatformTokenRoute: typeof ApiPublicC2bPlatformTokenRoute
   ApiPublicMpesaCallbackTenantIdRoute: typeof ApiPublicMpesaCallbackTenantIdRoute
   ApiPublicMpesaPlatformC2bValidationTokenRoute: typeof ApiPublicMpesaPlatformC2bValidationTokenRoute
   ApiPublicMpesaPlatformC2bTokenRoute: typeof ApiPublicMpesaPlatformC2bTokenRoute
@@ -1438,6 +1492,8 @@ export interface RootRouteChildren {
   ApiPublicRouterSyncTokenRoute: typeof ApiPublicRouterSyncTokenRoute
   ApiPublicMpesaC2bValidationTenantIdShortcodeRoute: typeof ApiPublicMpesaC2bValidationTenantIdShortcodeRouteWithChildren
   ApiPublicMpesaC2bTenantIdShortcodeRoute: typeof ApiPublicMpesaC2bTenantIdShortcodeRouteWithChildren
+  ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute: typeof ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute
+  ApiPublicC2bTenantTenantIdShortcodeTokenRoute: typeof ApiPublicC2bTenantTenantIdShortcodeTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2009,6 +2065,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTenantDomainsVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/c2b/platform-check/$token': {
+      id: '/api/public/c2b/platform-check/$token'
+      path: '/api/public/c2b/platform-check/$token'
+      fullPath: '/api/public/c2b/platform-check/$token'
+      preLoaderRoute: typeof ApiPublicC2bPlatformCheckTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/c2b/platform/$token': {
+      id: '/api/public/c2b/platform/$token'
+      path: '/api/public/c2b/platform/$token'
+      fullPath: '/api/public/c2b/platform/$token'
+      preLoaderRoute: typeof ApiPublicC2bPlatformTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/mpesa/callback/$tenantId': {
       id: '/api/public/mpesa/callback/$tenantId'
       path: '/api/public/mpesa/callback/$tenantId'
@@ -2203,6 +2273,20 @@ declare module '@tanstack/react-router' {
       path: '/api/public/mpesa/c2b/$tenantId/$shortcode'
       fullPath: '/api/public/mpesa/c2b/$tenantId/$shortcode'
       preLoaderRoute: typeof ApiPublicMpesaC2bTenantIdShortcodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token': {
+      id: '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+      path: '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+      fullPath: '/api/public/c2b/tenant-check/$tenantId/$shortcode/$token'
+      preLoaderRoute: typeof ApiPublicC2bTenantCheckTenantIdShortcodeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/c2b/tenant/$tenantId/$shortcode/$token': {
+      id: '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
+      path: '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
+      fullPath: '/api/public/c2b/tenant/$tenantId/$shortcode/$token'
+      preLoaderRoute: typeof ApiPublicC2bTenantTenantIdShortcodeTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/mpesa/c2b-validation/$tenantId/$shortcode/$token': {
@@ -2447,6 +2531,8 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicRouterSupportSessionsSessionIdRoute,
   ApiPublicStatusSlugRoute: ApiPublicStatusSlugRoute,
   ApiTenantDomainsVerifyRoute: ApiTenantDomainsVerifyRoute,
+  ApiPublicC2bPlatformCheckTokenRoute: ApiPublicC2bPlatformCheckTokenRoute,
+  ApiPublicC2bPlatformTokenRoute: ApiPublicC2bPlatformTokenRoute,
   ApiPublicMpesaCallbackTenantIdRoute: ApiPublicMpesaCallbackTenantIdRoute,
   ApiPublicMpesaPlatformC2bValidationTokenRoute:
     ApiPublicMpesaPlatformC2bValidationTokenRoute,
@@ -2473,6 +2559,10 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicMpesaC2bValidationTenantIdShortcodeRouteWithChildren,
   ApiPublicMpesaC2bTenantIdShortcodeRoute:
     ApiPublicMpesaC2bTenantIdShortcodeRouteWithChildren,
+  ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute:
+    ApiPublicC2bTenantCheckTenantIdShortcodeTokenRoute,
+  ApiPublicC2bTenantTenantIdShortcodeTokenRoute:
+    ApiPublicC2bTenantTenantIdShortcodeTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

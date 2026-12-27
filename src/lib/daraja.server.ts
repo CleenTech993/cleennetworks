@@ -485,9 +485,14 @@ async function registerC2bUrl(
   });
   const result = (await response.json().catch(() => null)) as {
     ResponseCode?: string | number;
+    ResponseDescription?: string;
+    errorMessage?: string;
   } | null;
   if (!response.ok || !["0", "00000000"].includes(String(result?.ResponseCode))) {
     console.error(`Daraja C2B URL registration failed [${response.status}]`);
-    throw new Error("Safaricom did not register the C2B callback for this shortcode.");
+    const reason = result?.errorMessage ?? result?.ResponseDescription;
+    throw new Error(
+      `Safaricom did not register the C2B callback for this shortcode.${reason ? ` Safaricom says: ${reason.slice(0, 200)}` : ""}`,
+    );
   }
 }

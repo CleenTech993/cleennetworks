@@ -180,7 +180,7 @@ export const registerTenantC2bCallbacks = createServerFn({ method: "POST" })
         results.push({ shortcode, registered: false });
         continue;
       }
-      const callbackRoot = `https://${host}/api/public/mpesa`;
+      const callbackRoot = `https://${host}/api/public/c2b`;
       try {
         if (!secrets.MPESA_CONSUMER_SECRET) {
           throw new Error("Configure the Daraja consumer secret before registering callbacks.");
@@ -193,8 +193,8 @@ export const registerTenantC2bCallbacks = createServerFn({ method: "POST" })
         await registerDarajaC2bUrl({
           tenantId,
           shortcode,
-          validationUrl: `${callbackRoot}/c2b-validation/${tenantId}/${shortcode}/${callbackToken}`,
-          confirmationUrl: `${callbackRoot}/c2b/${tenantId}/${shortcode}/${callbackToken}`,
+          validationUrl: `${callbackRoot}/tenant-check/${tenantId}/${shortcode}/${callbackToken}`,
+          confirmationUrl: `${callbackRoot}/tenant/${tenantId}/${shortcode}/${callbackToken}`,
         });
         results.push({ shortcode, registered: true });
       } catch (error) {
