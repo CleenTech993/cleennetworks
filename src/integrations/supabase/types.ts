@@ -4378,6 +4378,33 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          endpoint: string
+          tenant_id: string
+          user_id: string
+          p256dh: string
+          auth: string
+          created_at: string
+        }
+        Insert: {
+          endpoint?: string
+          tenant_id?: string
+          user_id?: string
+          p256dh?: string
+          auth?: string
+          created_at?: string
+        }
+        Update: {
+          endpoint?: string
+          tenant_id?: string
+          user_id?: string
+          p256dh?: string
+          auth?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       vouchers: {
         Row: {
           activation_started_at: string | null

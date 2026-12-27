@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { isRouterLive } from "@/lib/router-health";
+import { PushToggle } from "@/components/push-toggle";
 import { logAudit } from "@/lib/audit";
 
 interface RouterStatus {
@@ -445,6 +446,7 @@ export function RouterAlertsNotification({
         </div>
 
         <div className="border-t p-2 bg-muted/20 text-center">
+          {!isSuperAdmin && tenantId && <PushToggle tenantId={tenantId} />}
           <Link
             to={isSuperAdmin ? "/super-admin/noc" : "/tenant/routers"}
             onClick={() => setOpen(false)}

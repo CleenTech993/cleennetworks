@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { sendTenantPush } from "@/lib/push.server";
 import { sendSms, smsConfigured } from "@/lib/sms.server";
 
 /** Most SMS a tenant can trigger in 24 hours; protects the platform's SMS balance from a flapping device. */
@@ -55,6 +56,8 @@ export async function dispatchPendingAlerts(tenantId: string): Promise<void> {
       .eq("sms_status", "pending")
       .select("id");
     if (!claimed?.length) continue; // another request took it
+
+    await sendTenantPush(tenantId, alert.message, `alert-${alert.id}`);
 
     const wanted =
       alert.kind === "low_stock" ? settings?.notify_low_stock : settings?.notify_device_down;
