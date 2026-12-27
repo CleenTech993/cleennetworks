@@ -14,6 +14,7 @@ export interface InvoiceSheetProps {
   lines: { label: string; sales: string | null; rate: string | null; amount: string }[];
   total: string;
   payTo: string;
+  till: boolean;
   reference: string;
   receipt: string | null;
 }
@@ -125,9 +126,16 @@ export function InvoiceSheet(p: InvoiceSheetProps) {
             <p>
               {p.payTo}
               <br />
-              Account / reference: <b>{p.reference}</b>
+              {p.till ? "Invoice reference: " : "Account number: "}
+              <b>{p.reference}</b>
               <br />
               Amount: <b>{p.total}</b>
+              {p.till && (
+                <>
+                  <br />
+                  After paying, submit the M-Pesa transaction code on your Billing page.
+                </>
+              )}
             </p>
           </>
         )}

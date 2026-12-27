@@ -115,6 +115,12 @@ export async function sendPlatformInvoiceEmail(invoice: PlatformInvoiceEmail): P
         .join("")
     : `<tr><td style="padding:8px;border-bottom:1px solid #ddd">Commission (${values.rate})</td><td colspan="2" style="padding:8px;border-bottom:1px solid #ddd;text-align:right"><strong>${values.commission}</strong></td></tr>`;
 
+  const isTill = invoice.platformMerchantType === "buygoods";
+  const referenceLabel = isTill ? "Invoice reference" : "M-Pesa account number";
+  const payHelp = isTill
+    ? "After paying to the Till, submit the M-Pesa transaction code on your Billing page."
+    : "Use this account number when paying. The invoice updates automatically after the payment is received.";
+
   await transport.sendMail({
     from,
     to: invoice.recipient,
@@ -123,7 +129,7 @@ export async function sendPlatformInvoiceEmail(invoice: PlatformInvoiceEmail): P
       `Hello ${invoice.tenantName},`,
       "",
       `Invoice: ${invoice.invoiceNumber}`,
-      `M-Pesa account/reference number: ${invoice.paymentReference}`,
+      `${referenceLabel}: ${invoice.paymentReference}`,
       `Period: ${formatDate(invoice.periodStart)} to ${formatDate(new Date(new Date(invoice.periodEnd).getTime() - 1000).toISOString())}`,
       `Issued: ${formatDate(invoice.issuedAt)}`,
       `Due: ${formatDate(invoice.dueAt)}`,
@@ -134,7 +140,7 @@ export async function sendPlatformInvoiceEmail(invoice: PlatformInvoiceEmail): P
         ? `Platform ${invoice.platformMerchantType === "buygoods" ? "Buy Goods Till" : "PayBill"}: ${invoice.platformShortcode}`
         : "",
       "The invoice total is rounded to the nearest whole KES for M-Pesa payment.",
-      "Use the account/reference number above when paying. The invoice will update automatically when the payment is received.",
+      payHelp,
       "",
       "Please settle the commission by the due date. Tenant customer service may be paused if the invoice remains unpaid.",
     ]
@@ -154,8 +160,8 @@ export async function sendPlatformInvoiceEmail(invoice: PlatformInvoiceEmail): P
         </tfoot>
       </table>
       ${values.shortcode}
-      <p>M-Pesa account/reference number: <strong>${values.paymentReference}</strong></p>
-      <p>The invoice total is rounded to the nearest whole KES for M-Pesa payment. Use this reference when paying. The invoice updates automatically after the platform receives the payment.</p>
+      <p>${referenceLabel}: <strong>${values.paymentReference}</strong></p>
+      <p>The invoice total is rounded to the nearest whole KES for M-Pesa payment. ${payHelp}</p>
       <p>Please settle the commission by the due date. Tenant customer service may be paused if the invoice remains unpaid.</p>
     </div>`,
   });

@@ -25,7 +25,9 @@ export const getPlatformInvoicePaymentDetails = createServerFn({ method: "POST" 
     return {
       shortcode: data?.shortcode ?? null,
       merchantType: secrets.PLATFORM_MPESA_MERCHANT_TYPE === "buygoods" ? "buygoods" : "paybill",
+      // The invoice prompt is Buy Goods only (requestPlatformInvoiceStkPush).
       stkAvailable: Boolean(
+        secrets.PLATFORM_MPESA_MERCHANT_TYPE === "buygoods" &&
         (secrets.PLATFORM_MPESA_ENV === "sandbox" || secrets.PLATFORM_MPESA_ENV === "production") &&
         secrets.PLATFORM_MPESA_CONSUMER_KEY &&
         secrets.PLATFORM_MPESA_CONSUMER_SECRET &&

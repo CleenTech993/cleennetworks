@@ -135,6 +135,8 @@ function TenantBilling() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printingId]);
 
+  const isTill = paymentDetails?.merchantType === "buygoods";
+
   const printing = invoices?.find((i) => i.id === printingId);
 
   function sheetProps(invoice: NonNullable<typeof printing>): InvoiceSheetProps {
@@ -205,6 +207,7 @@ function TenantBilling() {
       payTo: paymentDetails?.shortcode
         ? `${paymentDetails.merchantType === "buygoods" ? "Buy Goods Till" : "PayBill"}: ${paymentDetails.shortcode}`
         : "Contact platform support for payment details.",
+      till: isTill,
       reference: invoice.payment_reference ?? invoice.invoice_number ?? "",
       receipt: invoice.mpesa_receipt,
     };
@@ -233,18 +236,28 @@ function TenantBilling() {
 
       <div className="mb-5 rounded-xl border bg-card p-4">
         <h2 className="font-semibold">How to pay</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Pay the exact total using the invoice-specific reference. Send money directly to the
-          platform account, or request an M-Pesa prompt on your phone when available.
-        </p>
-        <p className="mt-2 font-medium">
-          Platform {paymentDetails?.merchantType === "buygoods" ? "Buy Goods Till" : "PayBill"}:{" "}
-          {paymentDetails?.shortcode ?? "Contact platform support"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          When sending money directly, enter the invoice reference as the account/reference number.
-          Invoice totals are rounded to the nearest whole KES for M-Pesa.
-        </p>
+        {paymentDetails ? (
+          <>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {!isTill
+                ? "Pay the exact total to the PayBill, using the invoice reference as the account number."
+                : paymentDetails.stkAvailable
+                  ? "Request an M-Pesa prompt on an invoice below, or pay the exact total to the Till and submit the transaction code."
+                  : "Pay the exact total to the Till, then submit the transaction code on the invoice below."}
+            </p>
+            <p className="mt-2 font-medium">
+              Platform {isTill ? "Buy Goods Till" : "PayBill"}:{" "}
+              {paymentDetails.shortcode ?? "Contact platform support"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Invoice totals are rounded to the nearest whole KES for M-Pesa.
+            </p>
+          </>
+        ) : (
+          !paymentDetailsError && (
+            <p className="mt-1 text-sm text-muted-foreground">Loading payment details…</p>
+          )
+        )}
         {paymentDetailsError && (
           <p role="alert" className="mt-2 text-sm text-destructive">
             Could not load the platform payment details.
@@ -341,7 +354,9 @@ function TenantBilling() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground">M-Pesa account/reference number</dt>
+                        <dt className="text-muted-foreground">
+                          {isTill ? "Invoice reference" : "M-Pesa account number"}
+                        </dt>
                         <dd className="font-mono font-semibold">
                           {invoice.payment_reference ?? invoice.invoice_number ?? "Contact support"}
                         </dd>
@@ -466,9 +481,9 @@ function TenantBilling() {
                           </div>
                         )}
                         <p className="w-full text-xs text-muted-foreground">
-                          For direct Till/PayBill payments, enter the invoice reference as the
-                          account number. If it does not match automatically, submit the receipt
-                          below for manual review.
+                          {isTill
+                            ? "Paid to the Till directly? Submit the M-Pesa transaction code below for review."
+                            : "If a PayBill payment does not match automatically, submit the transaction code below for review."}
                         </p>
                         <div className="min-w-56 flex-1">
                           <label
