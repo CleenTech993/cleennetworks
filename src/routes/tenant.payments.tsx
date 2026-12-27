@@ -17,8 +17,24 @@ import {
   summarizeDirectMpesa,
   summarizePayments,
 } from "@/lib/payment-report";
+import { stkFailureReason } from "@/lib/stk-result";
 
 const PAYMENT_PAGE_SIZE = 100;
+
+/** Plain reason for a failed payment, from what M-Pesa sent back. */
+function failureText(raw: unknown): string {
+  const known = stkFailureReason(raw);
+  if (known)
+    return known
+      .replace("Your", "Customer's")
+      .replace("You ", "Customer ")
+      .replace("your", "their");
+  const record = raw as {
+    resultDesc?: string;
+    Body?: { stkCallback?: { ResultDesc?: string } };
+  } | null;
+  return record?.Body?.stkCallback?.ResultDesc ?? record?.resultDesc ?? "No reason recorded";
+}
 
 export const Route = createFileRoute("/tenant/payments")({
   head: () => ({
@@ -259,7 +275,174 @@ function Payments() {
         title="Payments"
         description="STK and direct M-Pesa transactions, including PPPoE payment review."
       />
-      <section className="mb-8">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Code, phone or voucher"
+              aria-label="Search payments"
+            />
+          </div>
+          <select
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter payments by status"
+          >
+            <option value="all">All statuses</option>
+            <option value="success">Successful</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <Input
+            type="date"
+            value={dateFrom}
+            onChange={(event) => setDateFrom(event.target.value)}
+            aria-label="Payments from date"
+          />
+          <Input
+            type="date"
+            value={dateTo}
+            onChange={(event) => setDateTo(event.target.value)}
+            aria-label="Payments through date"
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="gap-1.5 self-end"
+          onClick={exportPayments}
+          disabled={!rows.length || exporting || isLoading}
+        >
+          <Download className="h-4 w-4" />
+          {exporting ? "Preparing full export…" : `Export all ${matchingCount} matching`}
+        </Button>
+      </div>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Received (loaded)</p>
+          <p className="mt-1 text-lg font-semibold">
+            KES {paymentSummary.successfulAmount.toLocaleString()}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {paymentSummary.successfulCount} successful payments
+          </p>
+        </div>
+        <div className="rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Pending (loaded matches)</p>
+          <p className="mt-1 text-lg font-semibold">
+            KES {paymentSummary.pendingAmount.toLocaleString()}
+          </p>
+          <p className="text-xs text-muted-foreground">{paymentSummary.pendingCount} payments</p>
+        </div>
+        <div className="rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Failed / cancelled (loaded matches)</p>
+          <p className="mt-1 text-lg font-semibold">
+            KES {paymentSummary.unsuccessfulAmount.toLocaleString()}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {paymentSummary.unsuccessfulCount} payments
+          </p>
+        </div>
+        <div className="rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Matching transactions</p>
+          <p className="mt-1 text-lg font-semibold">{paymentSummary.totalCount}</p>
+          <p className="text-xs text-muted-foreground">
+            {rows.length} loaded of {matchingCount} matching
+          </p>
+        </div>
+      </div>
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : paymentError ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          Could not load payments: {paymentError.message}
+        </p>
+      ) : !rows.length ? (
+        <EmptyState
+          title="No payments"
+          description={
+            q
+              ? "No payment matches your search."
+              : "Once M-Pesa payments arrive, transactions appear here."
+          }
+        />
+      ) : (
+        <>
+          <div className="rounded-xl border bg-card overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 text-left">Date</th>
+                  <th className="px-4 py-2.5 text-left">Phone</th>
+                  <th className="px-4 py-2.5 text-left">Amount</th>
+                  <th className="px-4 py-2.5 text-left">M-Pesa code</th>
+                  <th className="px-4 py-2.5 text-left">Voucher</th>
+                  <th className="px-4 py-2.5 text-left">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((p) => (
+                  <tr key={p.id} className="border-t">
+                    <td className="px-4 py-2.5">{formatTenantDate(p.created_at)}</td>
+                    <td className="px-4 py-2.5">{p.phone ?? "—"}</td>
+                    <td className="px-4 py-2.5">KES {Number(p.amount).toLocaleString()}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold">
+                      {p.mpesa_receipt ?? "—"}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs">{p.voucher_code ?? "—"}</td>
+                    <td className="px-4 py-2.5">
+                      <Badge
+                        className={
+                          p.status === "success"
+                            ? "border-transparent bg-green-100 text-green-800 hover:bg-green-100 dark:bg-green-950 dark:text-green-300"
+                            : undefined
+                        }
+                        variant={
+                          p.status === "success"
+                            ? "default"
+                            : p.status === "failed"
+                              ? "destructive"
+                              : "secondary"
+                        }
+                      >
+                        {p.status}
+                      </Badge>
+                      {p.status === "failed" && (
+                        <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+                          {failureText(p.raw_callback)}
+                        </p>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {hasNextPage && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="outline"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage
+                  ? "Loading more…"
+                  : `Load more payments (${rows.length} of ${matchingCount})`}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      <section className="mt-8">
         <h2 className="mb-3 text-lg font-semibold">Direct PayBill / Till payments</h2>
         <p className="mb-4 text-sm text-muted-foreground">
           Incoming C2B transactions are captured here. Confirm each payment against the M-Pesa
@@ -342,16 +525,11 @@ function Payments() {
             Could not load direct M-Pesa payments: {directPaymentError.message}
           </p>
         ) : !directTransactions.length ? (
-          <EmptyState
-            title={
-              directMatchingCount ? "No direct payments loaded" : "No matching direct payments"
-            }
-            description={
-              directQ || directStatusFilter !== "all" || directDateFrom || directDateTo
-                ? "Try changing the search or filters."
-                : "Register Daraja callbacks in Notifications & Payments. Safaricom must support C2B callback registration for the shortcode."
-            }
-          />
+          <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+            {directQ || directStatusFilter !== "all" || directDateFrom || directDateTo
+              ? "No matching direct payments. Try changing the search or filters."
+              : "No direct payments yet. Register Daraja callbacks in Notifications & Payments (Safaricom must support C2B for your shortcode)."}
+          </p>
         ) : (
           <>
             <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -532,163 +710,6 @@ function Payments() {
           </>
         )}
       </section>
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search M-Pesa code, phone or voucher"
-              aria-label="Search payments"
-            />
-          </div>
-          <select
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter payments by status"
-          >
-            <option value="all">All statuses</option>
-            <option value="success">Successful</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          <Input
-            type="date"
-            value={dateFrom}
-            onChange={(event) => setDateFrom(event.target.value)}
-            aria-label="Payments from date"
-          />
-          <Input
-            type="date"
-            value={dateTo}
-            onChange={(event) => setDateTo(event.target.value)}
-            aria-label="Payments through date"
-          />
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1.5 self-end"
-          onClick={exportPayments}
-          disabled={!rows.length || exporting || isLoading}
-        >
-          <Download className="h-4 w-4" />
-          {exporting ? "Preparing full export…" : `Export all ${matchingCount} matching`}
-        </Button>
-      </div>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border bg-card p-3">
-          <p className="text-xs text-muted-foreground">Successful amount (loaded matches)</p>
-          <p className="mt-1 text-lg font-semibold">
-            KES {paymentSummary.successfulAmount.toLocaleString()}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {paymentSummary.successfulCount} successful payments
-          </p>
-        </div>
-        <div className="rounded-lg border bg-card p-3">
-          <p className="text-xs text-muted-foreground">Pending (loaded matches)</p>
-          <p className="mt-1 text-lg font-semibold">
-            KES {paymentSummary.pendingAmount.toLocaleString()}
-          </p>
-          <p className="text-xs text-muted-foreground">{paymentSummary.pendingCount} payments</p>
-        </div>
-        <div className="rounded-lg border bg-card p-3">
-          <p className="text-xs text-muted-foreground">Failed / cancelled (loaded matches)</p>
-          <p className="mt-1 text-lg font-semibold">
-            KES {paymentSummary.unsuccessfulAmount.toLocaleString()}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {paymentSummary.unsuccessfulCount} payments
-          </p>
-        </div>
-        <div className="rounded-lg border bg-card p-3">
-          <p className="text-xs text-muted-foreground">Matching transactions</p>
-          <p className="mt-1 text-lg font-semibold">{paymentSummary.totalCount}</p>
-          <p className="text-xs text-muted-foreground">
-            {rows.length} loaded of {matchingCount} matching
-          </p>
-        </div>
-      </div>
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : paymentError ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
-        >
-          Could not load payments: {paymentError.message}
-        </p>
-      ) : !rows.length ? (
-        <EmptyState
-          title="No payments"
-          description={
-            q
-              ? "No payment matches your search."
-              : "Once M-Pesa payments arrive, transactions appear here."
-          }
-        />
-      ) : (
-        <>
-          <div className="rounded-xl border bg-card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-2.5 text-left">Date</th>
-                  <th className="px-4 py-2.5 text-left">Phone</th>
-                  <th className="px-4 py-2.5 text-left">Amount</th>
-                  <th className="px-4 py-2.5 text-left">M-Pesa code</th>
-                  <th className="px-4 py-2.5 text-left">Voucher</th>
-                  <th className="px-4 py-2.5 text-left">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((p) => (
-                  <tr key={p.id} className="border-t">
-                    <td className="px-4 py-2.5">{formatTenantDate(p.created_at)}</td>
-                    <td className="px-4 py-2.5">{p.phone ?? "—"}</td>
-                    <td className="px-4 py-2.5">KES {Number(p.amount).toLocaleString()}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold">
-                      {p.mpesa_receipt ?? "—"}
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{p.voucher_code ?? "—"}</td>
-                    <td className="px-4 py-2.5">
-                      <Badge
-                        variant={
-                          p.status === "success"
-                            ? "default"
-                            : p.status === "failed"
-                              ? "destructive"
-                              : "secondary"
-                        }
-                      >
-                        {p.status}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {hasNextPage && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                variant="outline"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-              >
-                {isFetchingNextPage
-                  ? "Loading more…"
-                  : `Load more payments (${rows.length} of ${matchingCount})`}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
     </div>
   );
 }
