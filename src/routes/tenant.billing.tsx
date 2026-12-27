@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, Printer, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
+import { InvoiceSheet, type InvoiceSheetProps } from "@/components/invoice-sheet";
 import { EmptyState, PageHeader } from "@/components/dashboard-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -100,21 +102,130 @@ function TenantBilling() {
     queryFn: getPlatformInvoicePaymentDetails,
   });
 
-  function printInvoice(id: string) {
-    setPrintingId(id);
-    window.setTimeout(() => window.print(), 0);
+  const { data: tenant } = useQuery({
+    queryKey: ["invoice-tenant", tenantId],
+    enabled: !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tenants")
+        .select("name,logo_url,support_email,support_phone")
+        .eq("id", tenantId!)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  // Print once the sheet is on the page; the title becomes the PDF's file name.
+  useEffect(() => {
+    if (!printingId) return;
+    const title = document.title;
+    const done = () => setPrintingId(null);
+    window.addEventListener("afterprint", done, { once: true });
+    const timer = window.setTimeout(() => {
+      document.title = invoices?.find((i) => i.id === printingId)?.invoice_number ?? title;
+      window.print();
+      document.title = title;
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("afterprint", done);
+    };
+    // Only a new print request should re-run this, not the 10s invoice refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printingId]);
+
+  const printing = invoices?.find((i) => i.id === printingId);
+
+  function sheetProps(invoice: NonNullable<typeof printing>): InvoiceSheetProps {
+    const split = [
+      {
+        label: "Commission: hotspot, vouchers and phone + TV",
+        sales: invoice.hotspot_gross_amount,
+        rate: invoice.hotspot_commission_rate_pct ?? 2,
+        amount: invoice.hotspot_commission_amount,
+      },
+      {
+        label: "Commission: PPPoE",
+        sales: invoice.pppoe_gross_amount,
+        rate: invoice.pppoe_commission_rate_pct ?? 1,
+        amount: invoice.pppoe_commission_amount,
+      },
+    ];
+    const hasSplit = split.every((l) => l.sales != null && l.amount != null);
+    const lines: InvoiceSheetProps["lines"] = hasSplit
+      ? split.map((l) => ({
+          label: l.label,
+          sales: formatAmount(l.sales!),
+          rate: `${l.rate}%`,
+          amount: formatAmount(l.amount!),
+        }))
+      : [
+          {
+            label: "Platform commission",
+            sales: formatAmount(invoice.gross_amount),
+            rate: invoice.commission_rate_pct != null ? `${invoice.commission_rate_pct}%` : null,
+            amount: formatAmount(invoice.commission_amount),
+          },
+        ];
+    const adjustment = hasSplit
+      ? Math.round(
+          (Number(invoice.commission_amount) -
+            Number(invoice.hotspot_commission_amount) -
+            Number(invoice.pppoe_commission_amount)) *
+            100,
+        ) / 100
+      : 0;
+    if (adjustment)
+      lines.push({
+        label: "Whole-shilling M-Pesa adjustment",
+        sales: null,
+        rate: null,
+        amount: formatAmount(adjustment),
+      });
+    const overdue = !!invoice.due_at && new Date(invoice.due_at).getTime() <= Date.now();
+    return {
+      number: invoice.invoice_number ?? "",
+      status:
+        invoice.status === "collected"
+          ? "Paid"
+          : overdue
+            ? "Overdue"
+            : invoice.tenant_mpesa_receipt
+              ? "Awaiting confirmation"
+              : "Unpaid",
+      period: `${formatDate(invoice.period_start)} – ${formatDate(
+        new Date(new Date(invoice.period_end).getTime() - 1000).toISOString(),
+      )}`,
+      issued: formatDate(invoice.issued_at, true),
+      due: formatDate(invoice.due_at, true),
+      tenant: tenant ?? { name: "Your business" },
+      lines,
+      total: formatAmount(invoice.commission_amount),
+      payTo: paymentDetails?.shortcode
+        ? `${paymentDetails.merchantType === "buygoods" ? "Buy Goods Till" : "PayBill"}: ${paymentDetails.shortcode}`
+        : "Contact platform support for payment details.",
+      reference: invoice.payment_reference ?? invoice.invoice_number ?? "",
+      receipt: invoice.mpesa_receipt,
+    };
   }
 
   return (
     <div>
-      {printingId && (
-        <style>{`@media print {
-          body * { visibility: hidden !important; }
-          #invoice-print-${printingId}, #invoice-print-${printingId} * { visibility: visible !important; }
-          #invoice-print-${printingId} { position: fixed; inset: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
-          .no-print { display: none !important; }
-        }`}</style>
-      )}
+      {printing &&
+        createPortal(
+          <div className="invoice-print-root">
+            <style>{`.invoice-print-root{display:none}
+              @media print {
+                @page { size: A4; margin: 0 }
+                body { margin: 0; background: #fff }
+                body > *:not(.invoice-print-root) { display: none !important }
+                .invoice-print-root { display: block }
+              }`}</style>
+            <InvoiceSheet {...sheetProps(printing)} />
+          </div>,
+          document.body,
+        )}
       <PageHeader
         title="Platform invoices"
         description="Review and settle monthly platform commission invoices."
@@ -171,11 +282,7 @@ function TenantBilling() {
               !!invoice.due_at &&
               new Date(invoice.due_at).getTime() <= Date.now();
             return (
-              <section
-                id={`invoice-print-${invoice.id}`}
-                key={invoice.id}
-                className="rounded-xl border bg-card p-5"
-              >
+              <section key={invoice.id} className="rounded-xl border bg-card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -210,7 +317,7 @@ function TenantBilling() {
                             : "Unpaid"}
                     </Badge>
                     {invoice.invoice_number && (
-                      <Button variant="outline" size="sm" onClick={() => printInvoice(invoice.id)}>
+                      <Button variant="outline" size="sm" onClick={() => setPrintingId(invoice.id)}>
                         <Printer aria-hidden="true" />
                         Print / Save PDF
                       </Button>
