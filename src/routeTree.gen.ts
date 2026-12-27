@@ -17,6 +17,7 @@ import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MfaRouteImport } from './routes/mfa'
 import { Route as PendingRouteImport } from './routes/pending'
 import { Route as PortalRouteImport } from './routes/portal'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -163,6 +164,11 @@ const PendingRoute = PendingRouteImport.update({
 const PortalRoute = PortalRouteImport.update({
   id: '/portal',
   path: '/portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -746,6 +752,7 @@ export interface FileRoutesByFullPath {
   '/mfa': typeof MfaRoute
   '/pending': typeof PendingRoute
   '/portal': typeof PortalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/signup': typeof SignupRoute
@@ -862,6 +869,7 @@ export interface FileRoutesByTo {
   '/marketplace': typeof MarketplaceRoute
   '/mfa': typeof MfaRoute
   '/pending': typeof PendingRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/signup': typeof SignupRoute
@@ -978,6 +986,7 @@ export interface FileRoutesById {
   '/mfa': typeof MfaRoute
   '/pending': typeof PendingRoute
   '/portal': typeof PortalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/signup': typeof SignupRoute
@@ -1097,6 +1106,7 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/pending'
     | '/portal'
+    | '/privacy'
     | '/reset-password'
     | '/robots.txt'
     | '/signup'
@@ -1213,6 +1223,7 @@ export interface FileRouteTypes {
     | '/marketplace'
     | '/mfa'
     | '/pending'
+    | '/privacy'
     | '/reset-password'
     | '/robots.txt'
     | '/signup'
@@ -1328,6 +1339,7 @@ export interface FileRouteTypes {
     | '/mfa'
     | '/pending'
     | '/portal'
+    | '/privacy'
     | '/reset-password'
     | '/robots.txt'
     | '/signup'
@@ -1446,6 +1458,7 @@ export interface RootRouteChildren {
   MfaRoute: typeof MfaRoute
   PendingRoute: typeof PendingRoute
   PortalRoute: typeof PortalRouteWithChildren
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SignupRoute: typeof SignupRoute
@@ -1552,6 +1565,13 @@ declare module '@tanstack/react-router' {
       path: '/portal'
       fullPath: '/portal'
       preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -2506,6 +2526,7 @@ const rootRouteChildren: RootRouteChildren = {
   MfaRoute: MfaRoute,
   PendingRoute: PendingRoute,
   PortalRoute: PortalRouteWithChildren,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SignupRoute: SignupRoute,

@@ -924,6 +924,9 @@ function Landing() {
           <p className="text-sm text-[#78837e]">
             © {new Date().getFullYear()} NetGrid. Built for better-connected communities.
           </p>
+          <Link to="/privacy" className="text-sm font-medium text-[#426451] hover:underline">
+            Privacy Policy
+          </Link>
           <Link
             to="/login"
             className="inline-flex items-center gap-1 text-sm font-medium text-[#426451] hover:text-[#173d30]"
