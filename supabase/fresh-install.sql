@@ -1,7 +1,7 @@
 -- CleenNetworks fresh Supabase schema installation
 -- Generated from the canonical order in tests/sql/build-db.sh.
 -- Run ONLY against a new, empty Supabase project. This creates schema, not users or app data.
--- Includes repository migrations dated through 2026-12-14; verify they match the app version you intend to deploy.
+-- Includes repository migrations dated through 2026-12-29; verify they match the app version you intend to deploy.
 -- Supabase-managed auth, storage, roles, and publications are expected to exist.
 
 -- BEGIN MIGRATION: supabase/migrations/20260531141120_a368e0f5-5bf5-456d-9536-c884d0cde707.sql
@@ -7213,5 +7213,3636 @@ ALTER TABLE public.vouchers
 -- repeated-failure and new-location security alerts keep working.
 DROP FUNCTION IF EXISTS public.check_auth_login_throttle(text, text) CASCADE;
 -- END MIGRATION: drizzle/migrations/0004_remove_login_throttle.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261215000000_router_chaining.sql
+-- Router and access-point chaining, automatic MAC discovery, live per-router client counts,
+-- and chain outage / discovery alerts.
+
+-- ---------------------------------------------------------------------------------------------
+-- 1. Extend public.routers with chain topology, auto-discovery, and connected client counts
+-- ---------------------------------------------------------------------------------------------
+ALTER TABLE public.routers
+  ADD COLUMN IF NOT EXISTS node_role text NOT NULL DEFAULT 'router',
+  ADD COLUMN IF NOT EXISTS parent_router_id uuid REFERENCES public.routers(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS discovered_by_router_id uuid REFERENCES public.routers(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS uplink_interface text,
+  ADD COLUMN IF NOT EXISTS auto_discovered boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS auto_chain_discovery boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS connected_clients_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS hotspot_clients_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS pppoe_clients_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS wireless_clients_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS clients_updated_at timestamptz;
+
+ALTER TABLE public.routers
+  DROP CONSTRAINT IF EXISTS routers_node_role_check;
+ALTER TABLE public.routers
+  ADD CONSTRAINT routers_node_role_check
+  CHECK (node_role IN ('router', 'access_point'));
+
+ALTER TABLE public.routers
+  DROP CONSTRAINT IF EXISTS routers_vendor_check;
+ALTER TABLE public.routers
+  ADD CONSTRAINT routers_vendor_check
+  CHECK (vendor IN ('mikrotik', 'ruijie_reyee', 'tp_link_omada', 'ubiquiti', 'generic'));
+
+ALTER TABLE public.routers
+  DROP CONSTRAINT IF EXISTS routers_connected_clients_nonneg_check;
+ALTER TABLE public.routers
+  ADD CONSTRAINT routers_connected_clients_nonneg_check
+  CHECK (
+    connected_clients_count >= 0
+    AND hotspot_clients_count >= 0
+    AND pppoe_clients_count >= 0
+    AND wireless_clients_count >= 0
+  );
+
+ALTER TABLE public.routers
+  DROP CONSTRAINT IF EXISTS routers_not_self_parent_check;
+ALTER TABLE public.routers
+  ADD CONSTRAINT routers_not_self_parent_check
+  CHECK (parent_router_id IS NULL OR parent_router_id <> id);
+
+-- Normalize existing valid MAC addresses to uppercase AA:BB:CC:DD:EE:FF before adding unique index.
+UPDATE public.routers
+   SET mac_address = upper(mac_address)
+ WHERE mac_address IS NOT NULL
+   AND mac_address ~* '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'
+   AND mac_address <> upper(mac_address);
+
+CREATE INDEX IF NOT EXISTS routers_parent_idx
+  ON public.routers (parent_router_id)
+  WHERE parent_router_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS routers_tenant_mac_uniq
+  ON public.routers (tenant_id, upper(mac_address))
+  WHERE mac_address IS NOT NULL AND btrim(mac_address) <> '';
+
+-- Guard cross-tenant chain links, MAC format, and cycle-free parent chains.
+CREATE OR REPLACE FUNCTION public.routers_chain_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_has_cycle boolean := false;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+    RAISE EXCEPTION 'tenant_id cannot be changed' USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.mac_address IS NOT NULL THEN
+    NEW.mac_address := upper(btrim(NEW.mac_address));
+    IF NEW.mac_address = '' THEN
+      NEW.mac_address := NULL;
+    ELSIF NEW.mac_address !~ '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' THEN
+      RAISE EXCEPTION 'Invalid MAC address format: %', NEW.mac_address USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF NEW.uplink_interface IS NOT NULL THEN
+    NEW.uplink_interface := NULLIF(btrim(NEW.uplink_interface), '');
+  END IF;
+
+  IF NEW.parent_router_id IS NOT NULL THEN
+    IF NEW.parent_router_id = NEW.id THEN
+      RAISE EXCEPTION 'A router cannot be chained to itself' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.routers
+       WHERE id = NEW.parent_router_id AND tenant_id = NEW.tenant_id
+    ) THEN
+      RAISE EXCEPTION 'Parent router not found in this tenant' USING ERRCODE = '42501';
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+      WITH RECURSIVE ancestors AS (
+        SELECT id, parent_router_id, 1 AS depth
+          FROM public.routers
+         WHERE id = NEW.parent_router_id
+        UNION ALL
+        SELECT r.id, r.parent_router_id, a.depth + 1
+          FROM public.routers r
+          JOIN ancestors a ON r.id = a.parent_router_id
+         WHERE a.depth < 64
+      )
+      SELECT EXISTS (SELECT 1 FROM ancestors WHERE id = NEW.id) INTO v_has_cycle;
+
+      IF v_has_cycle THEN
+        RAISE EXCEPTION 'Router chain cannot contain a loop' USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END IF;
+
+  IF NEW.discovered_by_router_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.routers
+     WHERE id = NEW.discovered_by_router_id AND tenant_id = NEW.tenant_id
+  ) THEN
+    RAISE EXCEPTION 'Discovering router not found in this tenant' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS routers_chain_guard ON public.routers;
+CREATE TRIGGER routers_chain_guard
+  BEFORE INSERT OR UPDATE ON public.routers
+  FOR EACH ROW EXECUTE FUNCTION public.routers_chain_guard();
+
+-- ---------------------------------------------------------------------------------------------
+-- 2. Extend inventory_alerts to cover router/chain offline, recovery, and MAC auto-discovery
+-- ---------------------------------------------------------------------------------------------
+ALTER TABLE public.inventory_alerts
+  ADD COLUMN IF NOT EXISTS router_id uuid REFERENCES public.routers(id) ON DELETE SET NULL;
+
+ALTER TABLE public.inventory_alerts
+  DROP CONSTRAINT IF EXISTS inventory_alerts_kind_check;
+ALTER TABLE public.inventory_alerts
+  ADD CONSTRAINT inventory_alerts_kind_check
+  CHECK (kind IN ('device_down', 'device_up', 'low_stock', 'router_down', 'router_up', 'chain_node_discovered'));
+
+CREATE INDEX IF NOT EXISTS inventory_alerts_router_idx
+  ON public.inventory_alerts (router_id, created_at DESC)
+  WHERE router_id IS NOT NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_publication_tables
+     WHERE pubname = 'supabase_realtime'
+       AND schemaname = 'public'
+       AND tablename = 'inventory_alerts'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.inventory_alerts;
+  END IF;
+END
+$$;
+ALTER TABLE public.inventory_alerts REPLICA IDENTITY FULL;
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. Update router liveness sweeper to also raise router_down alerts when a router goes silent
+-- ---------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.check_router_liveness(p_stale interval DEFAULT interval '5 minutes')
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  WITH stale AS (
+    UPDATE public.routers r
+       SET status = 'offline',
+           management_status = CASE
+             WHEN r.management_status = 'online' THEN 'offline'
+             ELSE r.management_status
+           END
+     WHERE r.status = 'online'
+       AND COALESCE(r.last_heartbeat_at, r.last_seen_at, r.created_at) < now() - p_stale
+    RETURNING r.id, r.tenant_id, r.name, r.node_role, r.mac_address, r.parent_router_id,
+              COALESCE(r.last_heartbeat_at, r.last_seen_at, r.created_at) AS went_silent
+  ), opened AS (
+    INSERT INTO public.router_uptime_events (router_id, tenant_id, kind, started_at)
+    SELECT s.id, s.tenant_id, 'down', s.went_silent
+      FROM stale s
+     WHERE NOT EXISTS (
+       SELECT 1 FROM public.router_uptime_events e
+        WHERE e.router_id = s.id AND e.kind = 'down' AND e.ended_at IS NULL
+     )
+    RETURNING 1
+  ), alerted AS (
+    INSERT INTO public.inventory_alerts (tenant_id, kind, router_id, message)
+    SELECT s.tenant_id,
+           'router_down',
+           s.id,
+           CASE
+             WHEN s.node_role = 'access_point' THEN 'Access point '
+             ELSE 'Router '
+           END
+           || s.name
+           || COALESCE(' (' || s.mac_address || ')', '')
+           || COALESCE(
+                ' on chain under ' || (SELECT p.name FROM public.routers p WHERE p.id = s.parent_router_id),
+                ''
+              )
+           || ' is offline (no heartbeat)'
+      FROM stale s
+     WHERE NOT EXISTS (
+       SELECT 1 FROM public.inventory_alerts a
+        WHERE a.router_id = s.id
+          AND a.kind = 'router_down'
+          AND a.created_at >= s.went_silent
+     )
+    RETURNING 1
+  )
+  SELECT count(*) INTO v_count FROM stale;
+  RETURN v_count;
+END
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.check_router_liveness(interval) FROM PUBLIC, anon, authenticated;
+-- END MIGRATION: supabase/migrations/20261215000000_router_chaining.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261216000000_manual_mpesa_transaction_verification.sql
+ALTER TABLE public.payments
+  ADD COLUMN IF NOT EXISTS manual_mpesa_receipt text,
+  ADD COLUMN IF NOT EXISTS manual_verification_token_hash text,
+  ADD COLUMN IF NOT EXISTS manual_verification_status text,
+  ADD COLUMN IF NOT EXISTS manual_verification_error text,
+  ADD COLUMN IF NOT EXISTS manual_verification_requested_at timestamptz;
+
+ALTER TABLE public.payments
+  DROP CONSTRAINT IF EXISTS payments_manual_verification_status_check;
+ALTER TABLE public.payments
+  ADD CONSTRAINT payments_manual_verification_status_check
+  CHECK (
+    manual_verification_status IS NULL
+    OR manual_verification_status IN ('pending', 'processing', 'verified', 'failed')
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS payments_manual_mpesa_receipt_unique
+  ON public.payments (manual_mpesa_receipt)
+  WHERE manual_mpesa_receipt IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS payments_manual_verification_token_hash_unique
+  ON public.payments (manual_verification_token_hash)
+  WHERE manual_verification_token_hash IS NOT NULL;
+
+ALTER TABLE public.tenant_service_secrets
+  DROP CONSTRAINT IF EXISTS tenant_service_secrets_name_check;
+ALTER TABLE public.tenant_service_secrets
+  DROP CONSTRAINT IF EXISTS tenant_service_secrets_allowed_names_check;
+ALTER TABLE public.tenant_service_secrets
+  DROP CONSTRAINT IF EXISTS tenant_service_secrets_business_shortcode_check;
+ALTER TABLE public.tenant_service_secrets
+  ADD CONSTRAINT tenant_service_secrets_allowed_names_check
+  CHECK (name IN (
+    'MPESA_ENV',
+    'MPESA_MERCHANT_TYPE',
+    'MPESA_BUSINESS_SHORTCODE',
+    'MPESA_SHORTCODE',
+    'MPESA_CONSUMER_KEY',
+    'MPESA_CONSUMER_SECRET',
+    'MPESA_PASSKEY',
+    'MPESA_INITIATOR_NAME',
+    'MPESA_SECURITY_CREDENTIAL',
+    'AT_USERNAME',
+    'AT_API_KEY',
+    'AT_SENDER_ID'
+  ));
+-- END MIGRATION: supabase/migrations/20261216000000_manual_mpesa_transaction_verification.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261216000000_voucher_presynchronization.sql
+ALTER TABLE public.vouchers
+  ADD COLUMN IF NOT EXISTS router_id uuid REFERENCES public.routers(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS sync_status text NOT NULL DEFAULT 'legacy',
+  ADD COLUMN IF NOT EXISTS sync_acknowledged_at timestamptz,
+  ADD COLUMN IF NOT EXISTS activation_started_at timestamptz;
+
+ALTER TABLE public.vouchers
+  DROP CONSTRAINT IF EXISTS vouchers_sync_status_check;
+ALTER TABLE public.vouchers
+  ADD CONSTRAINT vouchers_sync_status_check
+  CHECK (sync_status IN ('legacy', 'pending', 'available', 'quarantined'));
+
+ALTER TABLE public.payments
+  ADD COLUMN IF NOT EXISTS fulfillment_status text NOT NULL DEFAULT 'legacy',
+  ADD COLUMN IF NOT EXISTS fulfilled_at timestamptz;
+
+CREATE INDEX IF NOT EXISTS vouchers_presync_available_idx
+  ON public.vouchers (tenant_id, router_id, package_id, created_at)
+  WHERE status = 'unused'
+    AND sync_status = 'available'
+    AND payment_id IS NULL;
+
+CREATE INDEX IF NOT EXISTS vouchers_presync_sync_idx
+  ON public.vouchers (tenant_id, router_id, package_id, created_at)
+  WHERE status = 'unused'
+    AND sync_status IN ('pending', 'available');
+
+CREATE TABLE IF NOT EXISTS public.voucher_inventory_settings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  router_id uuid NOT NULL REFERENCES public.routers(id) ON DELETE CASCADE,
+  package_id uuid NOT NULL REFERENCES public.packages(id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT false,
+  minimum_stock integer NOT NULL DEFAULT 20 CHECK (minimum_stock >= 0),
+  target_stock integer NOT NULL DEFAULT 100 CHECK (target_stock >= 1),
+  maximum_stock integer NOT NULL DEFAULT 500 CHECK (maximum_stock >= 1),
+  batch_size integer NOT NULL DEFAULT 100 CHECK (batch_size BETWEEN 1 AND 500),
+  replenishment_lock_until timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT voucher_inventory_settings_stock_bounds CHECK (
+    minimum_stock <= target_stock AND target_stock <= maximum_stock
+  ),
+  CONSTRAINT voucher_inventory_settings_router_package_key UNIQUE (router_id, package_id)
+);
+
+CREATE INDEX IF NOT EXISTS voucher_inventory_settings_enabled_idx
+  ON public.voucher_inventory_settings (tenant_id, router_id, package_id)
+  WHERE enabled;
+
+CREATE OR REPLACE FUNCTION public.validate_voucher_inventory_setting()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.routers router
+    JOIN public.packages package
+      ON package.tenant_id = router.tenant_id
+    WHERE router.id = NEW.router_id
+      AND router.tenant_id = NEW.tenant_id
+      AND router.vendor = 'mikrotik'
+      AND package.id = NEW.package_id
+      AND package.kind IN ('hotspot', 'voucher')
+  ) THEN
+    RAISE EXCEPTION 'Router and hotspot package must belong to this tenant';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS voucher_inventory_settings_validate ON public.voucher_inventory_settings;
+CREATE TRIGGER voucher_inventory_settings_validate
+  BEFORE INSERT OR UPDATE OF tenant_id, router_id, package_id
+  ON public.voucher_inventory_settings
+  FOR EACH ROW EXECUTE FUNCTION public.validate_voucher_inventory_setting();
+
+ALTER TABLE public.voucher_inventory_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "voucher inventory settings read" ON public.voucher_inventory_settings;
+CREATE POLICY "voucher inventory settings read" ON public.voucher_inventory_settings
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "voucher inventory settings insert" ON public.voucher_inventory_settings;
+CREATE POLICY "voucher inventory settings insert" ON public.voucher_inventory_settings
+  FOR INSERT TO authenticated WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "voucher inventory settings update" ON public.voucher_inventory_settings;
+CREATE POLICY "voucher inventory settings update" ON public.voucher_inventory_settings
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "voucher inventory settings require aal2" ON public.voucher_inventory_settings;
+CREATE POLICY "voucher inventory settings require aal2" ON public.voucher_inventory_settings
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE ON public.voucher_inventory_settings TO authenticated;
+GRANT ALL ON public.voucher_inventory_settings TO service_role;
+
+CREATE OR REPLACE FUNCTION public.save_voucher_inventory_settings(
+  p_tenant_id uuid,
+  p_router_id uuid,
+  p_package_id uuid,
+  p_enabled boolean,
+  p_minimum_stock integer,
+  p_target_stock integer,
+  p_maximum_stock integer,
+  p_batch_size integer
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  IF p_minimum_stock < 0 OR p_target_stock < 1 OR p_maximum_stock < 1
+    OR p_batch_size < 1 OR p_batch_size > 500
+    OR p_minimum_stock > p_target_stock OR p_target_stock > p_maximum_stock
+    OR p_maximum_stock > 500 THEN
+    RAISE EXCEPTION 'Invalid voucher stock levels';
+  END IF;
+
+  INSERT INTO public.voucher_inventory_settings (
+    tenant_id, router_id, package_id, enabled, minimum_stock,
+    target_stock, maximum_stock, batch_size, updated_at
+  ) VALUES (
+    p_tenant_id, p_router_id, p_package_id, p_enabled, p_minimum_stock,
+    p_target_stock, p_maximum_stock, p_batch_size, now()
+  )
+  ON CONFLICT (router_id, package_id) DO UPDATE SET
+    enabled = EXCLUDED.enabled,
+    minimum_stock = EXCLUDED.minimum_stock,
+    target_stock = EXCLUDED.target_stock,
+    maximum_stock = EXCLUDED.maximum_stock,
+    batch_size = EXCLUDED.batch_size,
+    updated_at = now()
+  WHERE public.voucher_inventory_settings.tenant_id = EXCLUDED.tenant_id
+  RETURNING id INTO v_id;
+
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'Voucher inventory setting does not belong to this tenant';
+  END IF;
+
+  IF NOT p_enabled THEN
+    UPDATE public.vouchers
+    SET sync_status = 'quarantined'
+    WHERE tenant_id = p_tenant_id
+      AND router_id = p_router_id
+      AND package_id = p_package_id
+      AND status = 'unused'
+      AND payment_id IS NULL
+      AND sync_status IN ('pending', 'available');
+  END IF;
+
+  RETURN v_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.save_voucher_inventory_settings(
+  uuid, uuid, uuid, boolean, integer, integer, integer, integer
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_voucher_inventory_settings(
+  uuid, uuid, uuid, boolean, integer, integer, integer, integer
+) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.insert_presynced_vouchers(
+  p_setting_id uuid,
+  p_codes text[]
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_setting public.voucher_inventory_settings%ROWTYPE;
+  v_inserted integer;
+BEGIN
+  IF p_codes IS NULL OR cardinality(p_codes) = 0 OR cardinality(p_codes) > 500 THEN
+    RAISE EXCEPTION 'Invalid voucher batch size';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(p_codes) AS codes(code)
+    WHERE code !~ '^[A-Za-z0-9._@-]{8,64}$'
+  ) OR cardinality(p_codes) <> (
+    SELECT count(DISTINCT code) FROM unnest(p_codes) AS codes(code)
+  ) THEN
+    RAISE EXCEPTION 'Invalid or duplicate voucher code';
+  END IF;
+
+  SELECT * INTO v_setting
+  FROM public.voucher_inventory_settings
+  WHERE id = p_setting_id
+    AND enabled
+    AND replenishment_lock_until > now()
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN 0;
+  END IF;
+
+  INSERT INTO public.vouchers (
+    tenant_id, router_id, package_id, code, status, sync_status
+  )
+  SELECT
+    v_setting.tenant_id,
+    v_setting.router_id,
+    v_setting.package_id,
+    codes.code,
+    'unused',
+    'pending'
+  FROM unnest(p_codes) AS codes(code);
+
+  GET DIAGNOSTICS v_inserted = ROW_COUNT;
+  RETURN v_inserted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.insert_presynced_vouchers(uuid, text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.insert_presynced_vouchers(uuid, text[]) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.settle_presynced_hotspot_payment(
+  p_payment_id uuid,
+  p_receipt text,
+  p_raw_callback jsonb,
+  p_legacy_expires_at timestamptz
+)
+RETURNS TABLE (
+  assigned_voucher_code text,
+  fulfillment_status text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_payment public.payments%ROWTYPE;
+  v_voucher public.vouchers%ROWTYPE;
+  v_code text;
+  v_enabled boolean := false;
+  v_fulfillment_status text := 'legacy';
+BEGIN
+  SELECT * INTO v_payment
+  FROM public.payments
+  WHERE id = p_payment_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment not found';
+  END IF;
+
+  IF v_payment.status = 'success' THEN
+    RETURN QUERY SELECT v_payment.voucher_code, v_payment.fulfillment_status;
+    RETURN;
+  END IF;
+
+  IF v_payment.status <> 'processing' THEN
+    RAISE EXCEPTION 'Payment is not claimed for settlement';
+  END IF;
+
+  IF v_payment.package_id IS NOT NULL AND v_payment.router_id IS NOT NULL THEN
+    SELECT settings.enabled INTO v_enabled
+    FROM public.voucher_inventory_settings settings
+    WHERE settings.tenant_id = v_payment.tenant_id
+      AND settings.router_id = v_payment.router_id
+      AND settings.package_id = v_payment.package_id;
+
+    IF COALESCE(v_enabled, false) THEN
+      SELECT voucher.* INTO v_voucher
+      FROM public.vouchers voucher
+      WHERE voucher.tenant_id = v_payment.tenant_id
+        AND voucher.router_id = v_payment.router_id
+        AND voucher.package_id = v_payment.package_id
+        AND voucher.status = 'unused'
+        AND voucher.sync_status = 'available'
+        AND voucher.payment_id IS NULL
+        AND (voucher.expires_at IS NULL OR voucher.expires_at > now())
+      ORDER BY voucher.created_at, voucher.id
+      FOR UPDATE SKIP LOCKED
+      LIMIT 1;
+
+      IF FOUND THEN
+        UPDATE public.vouchers
+        SET payment_id = v_payment.id,
+            expires_at = NULL,
+            activation_started_at = NULL
+        WHERE id = v_voucher.id;
+        v_fulfillment_status := 'assigned';
+      END IF;
+    END IF;
+  END IF;
+
+  IF v_fulfillment_status <> 'assigned' THEN
+    LOOP
+      v_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 20));
+      INSERT INTO public.vouchers (
+        tenant_id, router_id, package_id, code, status, sync_status,
+        payment_id, activation_started_at, expires_at
+      ) VALUES (
+        v_payment.tenant_id, v_payment.router_id, v_payment.package_id, v_code, 'unused',
+        'legacy', v_payment.id, now(), p_legacy_expires_at
+      )
+      ON CONFLICT (tenant_id, code) DO NOTHING
+      RETURNING * INTO v_voucher;
+      EXIT WHEN FOUND;
+    END LOOP;
+    v_fulfillment_status := 'generated';
+  END IF;
+
+  UPDATE public.payments
+  SET status = 'success',
+      mpesa_receipt = p_receipt,
+      raw_callback = p_raw_callback,
+      voucher_code = v_voucher.code,
+      fulfillment_status = v_fulfillment_status,
+      fulfilled_at = now(),
+      expires_at = CASE
+        WHEN v_fulfillment_status = 'assigned' THEN NULL
+        ELSE p_legacy_expires_at
+      END
+  WHERE id = v_payment.id;
+
+  RETURN QUERY
+  SELECT
+    v_voucher.code,
+    v_fulfillment_status;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.settle_presynced_hotspot_payment(uuid, text, jsonb, timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_presynced_hotspot_payment(uuid, text, jsonb, timestamptz)
+  TO service_role;
+-- END MIGRATION: supabase/migrations/20261216000000_voucher_presynchronization.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261217000000_netgrid_mood_boost.sql
+CREATE TABLE IF NOT EXISTS public.mood_boost_settings (
+  tenant_id uuid PRIMARY KEY REFERENCES public.tenants(id) ON DELETE CASCADE,
+  enabled boolean NOT NULL DEFAULT true,
+  country_code text NOT NULL DEFAULT 'KE',
+  primary_language text NOT NULL DEFAULT 'en',
+  secondary_language text,
+  categories text[] NOT NULL DEFAULT ARRAY[
+    'isp_life','wifi_problems','customer_behaviour','mpesa_moments',
+    'network_technicians','router_problems','internet_speed','business_life',
+    'local_life','technology','trending_topics','weekend_humour'
+  ],
+  content_frequency text NOT NULL DEFAULT 'daily',
+  show_trending boolean NOT NULL DEFAULT true,
+  show_isp_humour boolean NOT NULL DEFAULT true,
+  contextual_humour_enabled boolean NOT NULL DEFAULT false,
+  sound_enabled boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT mood_boost_settings_country_check CHECK (country_code ~ '^[A-Z]{2}$'),
+  CONSTRAINT mood_boost_settings_primary_language_check CHECK (primary_language ~ '^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$'),
+  CONSTRAINT mood_boost_settings_secondary_language_check CHECK (
+    secondary_language IS NULL OR secondary_language ~ '^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$'
+  ),
+  CONSTRAINT mood_boost_settings_frequency_check CHECK (content_frequency IN ('daily','manual')),
+  CONSTRAINT mood_boost_settings_categories_check CHECK (categories <@ ARRAY[
+    'isp_life','wifi_problems','customer_behaviour','mpesa_moments',
+    'network_technicians','router_problems','internet_speed','business_life',
+    'local_life','technology','trending_topics','weekend_humour'
+  ]::text[])
+);
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_topics (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  country_code text NOT NULL,
+  language text NOT NULL,
+  topic text NOT NULL,
+  source text NOT NULL,
+  source_reference text NOT NULL,
+  relevance_score numeric(4,3) NOT NULL DEFAULT 0.500,
+  status text NOT NULL DEFAULT 'pending',
+  safety_confirmed boolean NOT NULL DEFAULT false,
+  discovered_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT mood_boost_topics_country_check CHECK (country_code ~ '^[A-Z]{2}$'),
+  CONSTRAINT mood_boost_topics_language_check CHECK (language ~ '^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$'),
+  CONSTRAINT mood_boost_topics_relevance_check CHECK (relevance_score BETWEEN 0 AND 1),
+  CONSTRAINT mood_boost_topics_status_check CHECK (status IN ('pending','active','rejected')),
+  CONSTRAINT mood_boost_topics_safety_check CHECK (status <> 'active' OR safety_confirmed)
+);
+
+ALTER TABLE public.mood_boost_topics
+  ADD COLUMN IF NOT EXISTS safety_confirmed boolean NOT NULL DEFAULT false;
+UPDATE public.mood_boost_topics
+SET status = 'pending', reviewed_by = NULL
+WHERE status = 'active' AND NOT safety_confirmed;
+ALTER TABLE public.mood_boost_topics
+  DROP CONSTRAINT IF EXISTS mood_boost_topics_safety_check;
+ALTER TABLE public.mood_boost_topics
+  ADD CONSTRAINT mood_boost_topics_safety_check CHECK (status <> 'active' OR safety_confirmed);
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_content (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  country_code text NOT NULL,
+  language text NOT NULL,
+  category text NOT NULL,
+  caption text NOT NULL,
+  original_caption text,
+  image_url text,
+  source_topic_id uuid REFERENCES public.mood_boost_topics(id) ON DELETE SET NULL,
+  source_topic text,
+  source_reference text,
+  relevance_score numeric(4,3) NOT NULL DEFAULT 0.500,
+  moderation_status text NOT NULL DEFAULT 'pending',
+  moderation_result jsonb,
+  campaign_tag text NOT NULL DEFAULT 'evergreen',
+  campaign_enabled boolean NOT NULL DEFAULT true,
+  generation_day date,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  moderated_at timestamptz,
+  published_at timestamptz,
+  expires_at timestamptz,
+  CONSTRAINT mood_boost_content_country_check CHECK (country_code ~ '^[A-Z]{2}$'),
+  CONSTRAINT mood_boost_content_language_check CHECK (language ~ '^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})?$'),
+  CONSTRAINT mood_boost_content_category_check CHECK (category IN (
+    'isp_life','wifi_problems','customer_behaviour','mpesa_moments',
+    'network_technicians','router_problems','internet_speed','business_life',
+    'local_life','technology','trending_topics','weekend_humour'
+  )),
+  CONSTRAINT mood_boost_content_relevance_check CHECK (relevance_score BETWEEN 0 AND 1),
+  CONSTRAINT mood_boost_content_status_check CHECK (moderation_status IN ('pending','approved','rejected')),
+  CONSTRAINT mood_boost_content_caption_length_check CHECK (char_length(caption) BETWEEN 1 AND 500)
+);
+
+DROP INDEX IF EXISTS public.mood_boost_content_daily_topic_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS mood_boost_content_topic_language_unique
+  ON public.mood_boost_content (source_topic_id, language)
+  WHERE source_topic_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS mood_boost_content_published_lookup
+  ON public.mood_boost_content (country_code, language, category, published_at DESC)
+  WHERE moderation_status = 'approved' AND campaign_enabled;
+CREATE INDEX IF NOT EXISTS mood_boost_topics_active_lookup
+  ON public.mood_boost_topics (country_code, language, status, discovered_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_feedback (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  content_id uuid NOT NULL REFERENCES public.mood_boost_content(id) ON DELETE CASCADE,
+  feedback_type text NOT NULL,
+  category text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT mood_boost_feedback_type_check CHECK (
+    feedback_type IN ('like','dislike','report','hide_category')
+  ),
+  CONSTRAINT mood_boost_feedback_tenant_user_content_unique UNIQUE (tenant_id,user_id,content_id)
+);
+CREATE INDEX IF NOT EXISTS mood_boost_feedback_reports_lookup
+  ON public.mood_boost_feedback (created_at DESC)
+  WHERE feedback_type = 'report';
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_history (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  content_id uuid NOT NULL REFERENCES public.mood_boost_content(id) ON DELETE CASCADE,
+  viewed_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT mood_boost_history_tenant_user_content_unique UNIQUE (tenant_id,user_id,content_id)
+);
+CREATE INDEX IF NOT EXISTS mood_boost_history_recent_lookup
+  ON public.mood_boost_history (tenant_id,user_id,viewed_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_user_preferences (
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  hidden_categories text[] NOT NULL DEFAULT ARRAY[]::text[],
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id,user_id),
+  CONSTRAINT mood_boost_user_preferences_categories_check CHECK (hidden_categories <@ ARRAY[
+    'isp_life','wifi_problems','customer_behaviour','mpesa_moments',
+    'network_technicians','router_problems','internet_speed','business_life',
+    'local_life','technology','trending_topics','weekend_humour'
+  ]::text[])
+);
+
+CREATE TABLE IF NOT EXISTS public.mood_boost_platform_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  enabled boolean NOT NULL DEFAULT true,
+  refresh_interval_hours integer NOT NULL DEFAULT 24,
+  last_run_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT mood_boost_platform_refresh_interval_check
+    CHECK (refresh_interval_hours BETWEEN 24 AND 720)
+);
+
+ALTER TABLE public.mood_boost_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_topics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_content ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_user_preferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mood_boost_platform_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "mood boost settings read by tenant" ON public.mood_boost_settings;
+CREATE POLICY "mood boost settings read by tenant" ON public.mood_boost_settings
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid()) OR public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user','demo_viewer']::public.app_role[]
+    )
+  );
+DROP POLICY IF EXISTS "mood boost settings insert by tenant admin" ON public.mood_boost_settings;
+CREATE POLICY "mood boost settings insert by tenant admin" ON public.mood_boost_settings
+  FOR INSERT TO authenticated WITH CHECK (
+    public.is_super_admin(auth.uid()) OR public.has_tenant_role(
+      auth.uid(), tenant_id, ARRAY['tenant_admin']::public.app_role[]
+    )
+  );
+DROP POLICY IF EXISTS "mood boost settings update by tenant admin" ON public.mood_boost_settings;
+CREATE POLICY "mood boost settings update by tenant admin" ON public.mood_boost_settings
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid()) OR public.has_tenant_role(
+      auth.uid(), tenant_id, ARRAY['tenant_admin']::public.app_role[]
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid()) OR public.has_tenant_role(
+      auth.uid(), tenant_id, ARRAY['tenant_admin']::public.app_role[]
+    )
+  );
+
+DROP POLICY IF EXISTS "mood boost topics super admin access" ON public.mood_boost_topics;
+CREATE POLICY "mood boost topics super admin access" ON public.mood_boost_topics
+  FOR ALL TO authenticated USING (public.is_super_admin(auth.uid()))
+  WITH CHECK (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "mood boost platform settings super admin access" ON public.mood_boost_platform_settings;
+CREATE POLICY "mood boost platform settings super admin access" ON public.mood_boost_platform_settings
+  FOR ALL TO authenticated USING (public.is_super_admin(auth.uid()))
+  WITH CHECK (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "mood boost approved content read" ON public.mood_boost_content;
+CREATE POLICY "mood boost approved content read" ON public.mood_boost_content
+  FOR SELECT TO authenticated USING (
+    moderation_status = 'approved' AND campaign_enabled
+    AND published_at IS NOT NULL AND (expires_at IS NULL OR expires_at > now())
+  );
+DROP POLICY IF EXISTS "mood boost content super admin access" ON public.mood_boost_content;
+CREATE POLICY "mood boost content super admin access" ON public.mood_boost_content
+  FOR ALL TO authenticated USING (public.is_super_admin(auth.uid()))
+  WITH CHECK (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "mood boost feedback self access" ON public.mood_boost_feedback;
+CREATE POLICY "mood boost feedback self access" ON public.mood_boost_feedback
+  FOR ALL TO authenticated USING (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    )
+  ) WITH CHECK (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    ) AND EXISTS (
+      SELECT 1 FROM public.mood_boost_content c
+      WHERE c.id = content_id AND c.moderation_status = 'approved'
+    )
+  );
+DROP POLICY IF EXISTS "mood boost feedback super admin read" ON public.mood_boost_feedback;
+CREATE POLICY "mood boost feedback super admin read" ON public.mood_boost_feedback
+  FOR SELECT TO authenticated USING (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "mood boost history self access" ON public.mood_boost_history;
+CREATE POLICY "mood boost history self access" ON public.mood_boost_history
+  FOR ALL TO authenticated USING (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    )
+  ) WITH CHECK (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    ) AND EXISTS (
+      SELECT 1 FROM public.mood_boost_content c
+      WHERE c.id = content_id AND c.moderation_status = 'approved'
+    )
+  );
+
+DROP POLICY IF EXISTS "mood boost user preferences self access" ON public.mood_boost_user_preferences;
+CREATE POLICY "mood boost user preferences self access" ON public.mood_boost_user_preferences
+  FOR ALL TO authenticated USING (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    )
+  ) WITH CHECK (
+    user_id = auth.uid() AND public.has_tenant_role(
+      auth.uid(), tenant_id,
+      ARRAY['tenant_admin','technician','billing_agent','support_staff','end_user']::public.app_role[]
+    )
+  );
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'mood_boost_settings','mood_boost_topics','mood_boost_content',
+    'mood_boost_feedback','mood_boost_history','mood_boost_user_preferences',
+    'mood_boost_platform_settings'
+  ] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS "%1$s require aal2" ON public.%1$I', t);
+    EXECUTE format(
+      'CREATE POLICY "%1$s require aal2" ON public.%1$I AS RESTRICTIVE FOR ALL TO authenticated '
+      'USING (public.is_aal2()) WITH CHECK (public.is_aal2())', t
+    );
+  END LOOP;
+END $$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.mood_boost_settings,
+  public.mood_boost_topics,
+  public.mood_boost_content,
+  public.mood_boost_feedback,
+  public.mood_boost_history,
+  public.mood_boost_user_preferences,
+  public.mood_boost_platform_settings
+TO authenticated;
+GRANT ALL ON
+  public.mood_boost_settings,
+  public.mood_boost_topics,
+  public.mood_boost_content,
+  public.mood_boost_feedback,
+  public.mood_boost_history,
+  public.mood_boost_user_preferences,
+  public.mood_boost_platform_settings
+TO service_role;
+
+INSERT INTO public.mood_boost_platform_settings (id)
+VALUES (true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.mood_boost_content (
+  country_code, language, category, caption, original_caption,
+  relevance_score, moderation_status, campaign_tag, created_at, published_at
+)
+SELECT seed.country_code, seed.language, seed.category, seed.caption, seed.original_caption,
+       0.500, 'approved', 'evergreen-isp', now(), now()
+FROM (VALUES
+  ('KE','en','customer_behaviour','Customer: “The Wi-Fi is slow.” Also customer: 11 devices connected and all streaming in HD.',NULL),
+  ('KE','sw','router_problems','Router imeomba chai kidogo. Hata yenyewe inahitaji break baada ya kuunganisha nyumba nzima.',NULL),
+  ('KE','en','network_technicians','Technician: “Have you tried turning it off and on?” Router: “We have discussed this.”',NULL),
+  ('KE','sw','internet_speed','Internet iko fast leo mpaka page imefika kabla hujabonyeza refresh.',NULL),
+  ('TZ','sw','wifi_problems','Wi-Fi ikikataa, kila mtu anakuwa mtaalamu wa router kwa dakika moja.',NULL),
+  ('TZ','en','business_life','A good ISP day: the network is quiet, the dashboard is calm, and the tea is still hot.',NULL),
+  ('TZ','sw','network_technicians','Fundi akifika, router inawaka vizuri kama ilikuwa inangoja tu kuonyeshwa.',NULL),
+  ('TZ','en','router_problems','The router did not disappear. It is just taking a very important five-minute reboot.',NULL),
+  ('UG','en','customer_behaviour','“Just one quick download,” they said. The progress bar is now part of the family.',NULL),
+  ('UG','en','network_technicians','Network technician status: one hand on the cable, one eye on the dashboard, tea within reach.',NULL),
+  ('UG','en','wifi_problems','When the Wi-Fi comes back, the whole house reconnects before anyone says thank you.',NULL),
+  ('UG','en','business_life','Small ISP win: the router is online, the customers are happy, and nobody has asked for the password twice.',NULL),
+  ('ZZ','en','isp_life','The router is not ignoring you. It is thinking about your request very carefully.',NULL),
+  ('ZZ','en','wifi_problems','Wi-Fi is the only team member expected to work in every room at once.',NULL),
+  ('ZZ','sw','isp_life','Wi-Fi ni kama chai: kila mtu anaitaka, hasa ikikosekana.',NULL),
+  ('ZZ','sw','network_technicians','Fundi akifika, vifaa vinaamua kufanya kazi kwa sababu ya heshima.',NULL),
+  ('ZZ','lg','isp_life','Wi-Fi bw’egenda, buli muntu afuuka engineer mu kaseera katono.',NULL)
+) AS seed(country_code,language,category,caption,original_caption)
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.mood_boost_content existing
+  WHERE existing.country_code = seed.country_code
+    AND existing.language = seed.language
+    AND existing.caption = seed.caption
+);
+-- END MIGRATION: supabase/migrations/20261217000000_netgrid_mood_boost.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261218000000_phase2_isp_analytics.sql
+CREATE TABLE IF NOT EXISTS public.tenant_operating_costs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  category text NOT NULL CHECK (char_length(btrim(category)) BETWEEN 1 AND 80),
+  amount numeric(14,2) NOT NULL CHECK (amount > 0),
+  effective_month date NOT NULL CHECK (EXTRACT(DAY FROM effective_month) = 1),
+  recurring_monthly boolean NOT NULL DEFAULT false,
+  ends_after_month date,
+  description text,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT tenant_operating_costs_end_month_check CHECK (
+    ends_after_month IS NULL
+    OR (
+      recurring_monthly
+      AND EXTRACT(DAY FROM ends_after_month) = 1
+      AND ends_after_month >= effective_month
+    )
+  ),
+  CONSTRAINT tenant_operating_costs_description_check CHECK (
+    description IS NULL OR char_length(description) <= 500
+  )
+);
+
+CREATE INDEX IF NOT EXISTS tenant_operating_costs_tenant_month_idx
+  ON public.tenant_operating_costs (tenant_id, effective_month DESC);
+
+ALTER TABLE public.tenant_operating_costs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tenant operating costs read" ON public.tenant_operating_costs;
+CREATE POLICY "tenant operating costs read" ON public.tenant_operating_costs
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant operating costs insert" ON public.tenant_operating_costs;
+CREATE POLICY "tenant operating costs insert" ON public.tenant_operating_costs
+  FOR INSERT TO authenticated WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant operating costs update" ON public.tenant_operating_costs;
+CREATE POLICY "tenant operating costs update" ON public.tenant_operating_costs
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant operating costs delete" ON public.tenant_operating_costs;
+CREATE POLICY "tenant operating costs delete" ON public.tenant_operating_costs
+  FOR DELETE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','billing_agent']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant operating costs require aal2" ON public.tenant_operating_costs;
+CREATE POLICY "tenant operating costs require aal2" ON public.tenant_operating_costs
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_operating_costs TO authenticated;
+GRANT ALL ON public.tenant_operating_costs TO service_role;
+
+CREATE OR REPLACE FUNCTION public.tenant_revenue_by_month(
+  p_tenant_id uuid,
+  p_months integer DEFAULT 12
+)
+RETURNS TABLE (
+  month date,
+  revenue numeric,
+  successful_payment_count bigint
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  SELECT
+    date_trunc('month', p.created_at AT TIME ZONE 'UTC')::date AS month,
+    sum(p.amount)::numeric AS revenue,
+    count(*)::bigint AS successful_payment_count
+  FROM public.payments p
+  WHERE p.tenant_id = p_tenant_id
+    AND p.status = 'success'
+    AND p.created_at >= (
+      (
+        date_trunc('month', timezone('UTC', now()))
+        - make_interval(months => greatest(1, least(coalesce(p_months, 12), 24)))
+      ) AT TIME ZONE 'UTC'
+    )
+  GROUP BY 1
+  ORDER BY 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.tenant_revenue_by_month(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.tenant_revenue_by_month(uuid, integer) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.tenant_failed_payment_counts(
+  p_tenant_id uuid,
+  p_since timestamptz
+)
+RETURNS TABLE (
+  customer_id uuid,
+  unsuccessful_payment_count bigint
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+  SELECT p.customer_id, count(*)::bigint AS unsuccessful_payment_count
+  FROM public.payments p
+  WHERE p.tenant_id = p_tenant_id
+    AND p.customer_id IS NOT NULL
+    AND p.status IN ('failed', 'cancelled')
+    AND p.created_at >= p_since
+  GROUP BY p.customer_id
+  ORDER BY p.customer_id;
+$$;
+
+REVOKE ALL ON FUNCTION public.tenant_failed_payment_counts(uuid, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.tenant_failed_payment_counts(uuid, timestamptz) TO authenticated, service_role;
+-- END MIGRATION: supabase/migrations/20261218000000_phase2_isp_analytics.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261219000000_public_network_status.sql
+ALTER TABLE public.tenants
+  ADD COLUMN IF NOT EXISTS public_status_enabled boolean NOT NULL DEFAULT false;
+-- END MIGRATION: supabase/migrations/20261219000000_public_network_status.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261220000000_phase5_api_ecosystem.sql
+CREATE TABLE IF NOT EXISTS public.tenant_api_keys (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 80),
+  key_prefix text NOT NULL CHECK (key_prefix ~ '^ng_[a-f0-9]{12}$'),
+  key_hash text NOT NULL CHECK (char_length(key_hash) = 64),
+  scopes text[] NOT NULL,
+  expires_at timestamptz,
+  last_used_at timestamptz,
+  revoked_at timestamptz,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT tenant_api_keys_scopes_check CHECK (
+    scopes <@ ARRAY['static_ips:read','static_ips:write','routers:read','customers:read']::text[]
+    AND cardinality(scopes) BETWEEN 1 AND 4
+  )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_api_keys_hash_unique
+  ON public.tenant_api_keys (key_hash)
+  WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS tenant_api_keys_tenant_lookup
+  ON public.tenant_api_keys (tenant_id, created_at DESC);
+
+ALTER TABLE public.tenant_api_keys ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tenant api keys tenant admin read" ON public.tenant_api_keys;
+CREATE POLICY "tenant api keys tenant admin read" ON public.tenant_api_keys
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant api keys tenant admin insert" ON public.tenant_api_keys;
+CREATE POLICY "tenant api keys tenant admin insert" ON public.tenant_api_keys
+  FOR INSERT TO authenticated WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant api keys tenant admin update" ON public.tenant_api_keys;
+CREATE POLICY "tenant api keys tenant admin update" ON public.tenant_api_keys
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant api keys require aal2" ON public.tenant_api_keys;
+CREATE POLICY "tenant api keys require aal2" ON public.tenant_api_keys
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE ON public.tenant_api_keys TO authenticated;
+GRANT ALL ON public.tenant_api_keys TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.tenant_integrations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 80),
+  provider text NOT NULL CHECK (char_length(btrim(provider)) BETWEEN 1 AND 80),
+  enabled boolean NOT NULL DEFAULT false,
+  webhook_url text,
+  webhook_secret_hash text,
+  config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT tenant_integrations_webhook_check CHECK (
+    webhook_url IS NULL OR webhook_url ~ '^https://'
+  ),
+  CONSTRAINT tenant_integrations_secret_check CHECK (
+    webhook_secret_hash IS NULL OR char_length(webhook_secret_hash) = 64
+  )
+);
+
+CREATE INDEX IF NOT EXISTS tenant_integrations_tenant_lookup
+  ON public.tenant_integrations (tenant_id, updated_at DESC);
+ALTER TABLE public.tenant_integrations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tenant integrations tenant admin access" ON public.tenant_integrations;
+CREATE POLICY "tenant integrations tenant admin access" ON public.tenant_integrations
+  FOR ALL TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant integrations require aal2" ON public.tenant_integrations;
+CREATE POLICY "tenant integrations require aal2" ON public.tenant_integrations
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_integrations TO authenticated;
+GRANT ALL ON public.tenant_integrations TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.tenant_automation_rules (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
+  trigger_type text NOT NULL,
+  trigger_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  action_type text NOT NULL,
+  action_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  enabled boolean NOT NULL DEFAULT false,
+  last_run_at timestamptz,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT tenant_automation_trigger_check CHECK (
+    trigger_type IN ('router_offline','router_online','invoice_overdue','customer_expiry')
+  ),
+  CONSTRAINT tenant_automation_action_check CHECK (
+    action_type IN ('create_ticket','create_work_order','send_webhook')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS tenant_automation_rules_lookup
+  ON public.tenant_automation_rules (tenant_id, enabled, trigger_type);
+ALTER TABLE public.tenant_automation_rules ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tenant automation tenant admin access" ON public.tenant_automation_rules;
+CREATE POLICY "tenant automation tenant admin access" ON public.tenant_automation_rules
+  FOR ALL TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "tenant automation require aal2" ON public.tenant_automation_rules;
+CREATE POLICY "tenant automation require aal2" ON public.tenant_automation_rules
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_automation_rules TO authenticated;
+GRANT ALL ON public.tenant_automation_rules TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.automation_execution_log (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  rule_id uuid NOT NULL REFERENCES public.tenant_automation_rules(id) ON DELETE CASCADE,
+  status text NOT NULL CHECK (status IN ('success','failed','skipped')),
+  message text,
+  evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
+  executed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS automation_execution_log_tenant_lookup
+  ON public.automation_execution_log (tenant_id, executed_at DESC);
+ALTER TABLE public.automation_execution_log ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "automation execution tenant admin read" ON public.automation_execution_log;
+CREATE POLICY "automation execution tenant admin read" ON public.automation_execution_log
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','technician']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "automation execution require aal2" ON public.automation_execution_log;
+CREATE POLICY "automation execution require aal2" ON public.automation_execution_log
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT ON public.automation_execution_log TO authenticated;
+GRANT ALL ON public.automation_execution_log TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.tenant_marketplace_listings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  title text NOT NULL CHECK (char_length(btrim(title)) BETWEEN 1 AND 120),
+  description text NOT NULL CHECK (char_length(btrim(description)) BETWEEN 1 AND 2000),
+  category text NOT NULL CHECK (char_length(btrim(category)) BETWEEN 1 AND 80),
+  price numeric(14,2),
+  currency text NOT NULL DEFAULT 'KES' CHECK (currency ~ '^[A-Z]{3}$'),
+  active boolean NOT NULL DEFAULT true,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS tenant_marketplace_listings_active_lookup
+  ON public.tenant_marketplace_listings (category, active, created_at DESC);
+ALTER TABLE public.tenant_marketplace_listings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "marketplace active listings read" ON public.tenant_marketplace_listings;
+CREATE POLICY "marketplace active listings read" ON public.tenant_marketplace_listings
+  FOR SELECT TO authenticated USING (
+    active
+    AND (
+      public.is_super_admin(auth.uid())
+      OR tenant_id IN (
+        SELECT public.tenants_with_role(ARRAY[
+          'tenant_admin','technician','billing_agent','support_staff','end_user','demo_viewer'
+        ]::public.app_role[])
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid() AND p.tenant_id IS NOT NULL
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace tenant admin insert" ON public.tenant_marketplace_listings;
+CREATE POLICY "marketplace tenant admin insert" ON public.tenant_marketplace_listings
+  FOR INSERT TO authenticated WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace tenant admin update" ON public.tenant_marketplace_listings;
+CREATE POLICY "marketplace tenant admin update" ON public.tenant_marketplace_listings
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace listings require aal2" ON public.tenant_marketplace_listings;
+CREATE POLICY "marketplace listings require aal2" ON public.tenant_marketplace_listings
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE ON public.tenant_marketplace_listings TO authenticated;
+GRANT ALL ON public.tenant_marketplace_listings TO service_role;
+
+CREATE TABLE IF NOT EXISTS public.tenant_marketplace_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id uuid NOT NULL REFERENCES public.tenant_marketplace_listings(id) ON DELETE CASCADE,
+  requester_tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  provider_tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  note text,
+  status text NOT NULL DEFAULT 'pending' CHECK (
+    status IN ('pending','accepted','declined','completed','cancelled')
+  ),
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS tenant_marketplace_requests_lookup
+  ON public.tenant_marketplace_requests (requester_tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS tenant_marketplace_provider_lookup
+  ON public.tenant_marketplace_requests (provider_tenant_id, status, created_at DESC);
+ALTER TABLE public.tenant_marketplace_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "marketplace request tenant read" ON public.tenant_marketplace_requests;
+CREATE POLICY "marketplace request tenant read" ON public.tenant_marketplace_requests
+  FOR SELECT TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR requester_tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','support_staff']::public.app_role[])
+    )
+    OR provider_tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','support_staff']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace request tenant insert" ON public.tenant_marketplace_requests;
+CREATE POLICY "marketplace request tenant insert" ON public.tenant_marketplace_requests
+  FOR INSERT TO authenticated WITH CHECK (
+    requester_tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','support_staff']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace request provider update" ON public.tenant_marketplace_requests;
+CREATE POLICY "marketplace request provider update" ON public.tenant_marketplace_requests
+  FOR UPDATE TO authenticated USING (
+    public.is_super_admin(auth.uid())
+    OR provider_tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin']::public.app_role[])
+    )
+  ) WITH CHECK (
+    public.is_super_admin(auth.uid())
+    OR provider_tenant_id IN (
+      SELECT public.tenants_with_role(ARRAY['tenant_admin','support_staff']::public.app_role[])
+    )
+  );
+
+DROP POLICY IF EXISTS "marketplace requests require aal2" ON public.tenant_marketplace_requests;
+CREATE POLICY "marketplace requests require aal2" ON public.tenant_marketplace_requests
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2())
+  WITH CHECK (public.is_aal2());
+
+GRANT SELECT, INSERT, UPDATE ON public.tenant_marketplace_requests TO authenticated;
+GRANT ALL ON public.tenant_marketplace_requests TO service_role;
+-- END MIGRATION: supabase/migrations/20261220000000_phase5_api_ecosystem.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261221000000_customer_access_expiry.sql
+CREATE OR REPLACE FUNCTION public.expire_customer_access(p_now timestamptz DEFAULT now())
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_pppoe integer;
+  v_vouchers integer;
+  v_tv_devices integer;
+BEGIN
+  UPDATE public.customers
+  SET status = 'suspended'
+  WHERE customer_type = 'pppoe'
+    AND status = 'active'
+    AND expires_at IS NOT NULL
+    AND expires_at <= p_now;
+  GET DIAGNOSTICS v_pppoe = ROW_COUNT;
+
+  UPDATE public.vouchers
+  SET status = 'expired'
+  WHERE status IN ('unused', 'used', 'active')
+    AND expires_at IS NOT NULL
+    AND expires_at <= p_now;
+  GET DIAGNOSTICS v_vouchers = ROW_COUNT;
+
+  UPDATE public.tv_devices
+  SET status = 'expired'
+  WHERE status = 'active'
+    AND expires_at IS NOT NULL
+    AND expires_at <= p_now;
+  GET DIAGNOSTICS v_tv_devices = ROW_COUNT;
+
+  RETURN jsonb_build_object(
+    'pppoeSuspended', v_pppoe,
+    'vouchersExpired', v_vouchers,
+    'tvDevicesExpired', v_tv_devices
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.expire_customer_access(timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.expire_customer_access(timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.expire_customer_access()
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.expire_customer_access(now());
+$$;
+
+REVOKE ALL ON FUNCTION public.expire_customer_access() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.expire_customer_access() TO service_role;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron')
+     AND EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'cron') THEN
+    BEGIN
+      IF to_regclass('cron.job') IS NOT NULL THEN
+        PERFORM cron.unschedule(jobid)
+        FROM cron.job
+        WHERE jobname = 'expire-customer-access';
+      END IF;
+      PERFORM cron.schedule(
+        'expire-customer-access',
+        '* * * * *',
+        'SELECT public.expire_customer_access()'
+      );
+    EXCEPTION WHEN undefined_table THEN
+      RAISE NOTICE 'pg_cron is unavailable; call /api/cron/customer-expiry from an external scheduler every minute';
+    WHEN insufficient_privilege THEN
+      RAISE NOTICE 'pg_cron schedule permission is unavailable';
+    END;
+  ELSE
+    RAISE NOTICE 'pg_cron is unavailable; call /api/cron/customer-expiry from an external scheduler every minute';
+  END IF;
+END;
+$$;
+-- END MIGRATION: supabase/migrations/20261221000000_customer_access_expiry.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261222000000_platform_device_shop.sql
+CREATE TABLE IF NOT EXISTS public.platform_shop_products (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sku text NOT NULL CHECK (length(btrim(sku)) BETWEEN 1 AND 48),
+  category text NOT NULL CHECK (category IN ('router', 'ont', 'access_point', 'switch', 'cable', 'other')),
+  name text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 140),
+  description text NOT NULL DEFAULT '' CHECK (length(description) <= 1200),
+  price_kes integer NOT NULL CHECK (price_kes BETWEEN 1 AND 1000000),
+  stock_on_hand integer NOT NULL DEFAULT 0 CHECK (stock_on_hand >= 0),
+  stock_reserved integer NOT NULL DEFAULT 0 CHECK (stock_reserved >= 0 AND stock_reserved <= stock_on_hand),
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS platform_shop_products_sku_key
+  ON public.platform_shop_products (lower(sku));
+CREATE INDEX IF NOT EXISTS platform_shop_products_catalog_idx
+  ON public.platform_shop_products (active, category, name);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_number text NOT NULL UNIQUE,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending_payment'
+    CHECK (status IN ('pending_payment', 'payment_review', 'paid', 'processing', 'shipped', 'delivered', 'cancelled')),
+  payment_status text NOT NULL DEFAULT 'pending'
+    CHECK (payment_status IN ('pending', 'failed', 'completed', 'review')),
+  payment_method text NOT NULL DEFAULT 'platform_stk'
+    CHECK (payment_method IN ('platform_stk', 'admin_confirmed')),
+  payment_review_reason text,
+  payment_receipt text,
+  contact_name text NOT NULL CHECK (length(btrim(contact_name)) BETWEEN 1 AND 120),
+  phone text NOT NULL CHECK (length(btrim(phone)) BETWEEN 7 AND 20),
+  delivery_address text NOT NULL CHECK (length(btrim(delivery_address)) BETWEEN 5 AND 500),
+  delivery_note text NOT NULL DEFAULT '' CHECK (length(delivery_note) <= 1000),
+  admin_note text NOT NULL DEFAULT '' CHECK (length(admin_note) <= 1000),
+  tracking_reference text,
+  subtotal_kes integer NOT NULL DEFAULT 0 CHECK (subtotal_kes >= 0),
+  total_kes integer NOT NULL DEFAULT 0 CHECK (total_kes >= 0),
+  paid_at timestamptz,
+  shipped_at timestamptz,
+  delivered_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_shop_orders_tenant_created_idx
+  ON public.platform_shop_orders (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS platform_shop_orders_status_created_idx
+  ON public.platform_shop_orders (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_order_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.platform_shop_orders(id) ON DELETE CASCADE,
+  product_id uuid REFERENCES public.platform_shop_products(id) ON DELETE SET NULL,
+  sku text NOT NULL,
+  product_name text NOT NULL,
+  quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 20),
+  unit_price_kes integer NOT NULL CHECK (unit_price_kes > 0),
+  line_total_kes integer NOT NULL CHECK (line_total_kes > 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (order_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS platform_shop_order_items_order_idx
+  ON public.platform_shop_order_items (order_id);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_stk_payments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.platform_shop_orders(id) ON DELETE CASCADE,
+  checkout_request_id text UNIQUE,
+  merchant_request_id text,
+  phone text NOT NULL,
+  shortcode text,
+  amount_kes integer NOT NULL CHECK (amount_kes > 0),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'completed', 'failed', 'review')),
+  receipt_number text UNIQUE,
+  result_code text,
+  result_description text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS platform_shop_stk_one_pending_per_order
+  ON public.platform_shop_stk_payments (order_id)
+  WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS platform_shop_stk_checkout_idx
+  ON public.platform_shop_stk_payments (checkout_request_id)
+  WHERE checkout_request_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.platform_shop_set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS platform_shop_products_updated_at ON public.platform_shop_products;
+CREATE TRIGGER platform_shop_products_updated_at
+  BEFORE UPDATE ON public.platform_shop_products
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_set_updated_at();
+DROP TRIGGER IF EXISTS platform_shop_orders_updated_at ON public.platform_shop_orders;
+CREATE TRIGGER platform_shop_orders_updated_at
+  BEFORE UPDATE ON public.platform_shop_orders
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_set_updated_at();
+DROP TRIGGER IF EXISTS platform_shop_stk_updated_at ON public.platform_shop_stk_payments;
+CREATE TRIGGER platform_shop_stk_updated_at
+  BEFORE UPDATE ON public.platform_shop_stk_payments
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_set_updated_at();
+
+CREATE OR REPLACE FUNCTION public.platform_shop_products_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.stock_reserved IS DISTINCT FROM OLD.stock_reserved
+     AND COALESCE(current_setting('app.platform_shop_stock', true), '') <> 'on' THEN
+    RAISE EXCEPTION 'Reserved shop stock is managed by orders' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.stock_reserved > NEW.stock_on_hand THEN
+    RAISE EXCEPTION 'Stock on hand cannot be less than reserved stock' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS platform_shop_products_guard ON public.platform_shop_products;
+CREATE TRIGGER platform_shop_products_guard
+  BEFORE INSERT OR UPDATE ON public.platform_shop_products
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_products_guard();
+
+CREATE OR REPLACE FUNCTION public.platform_shop_order_stock()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_item record;
+BEGIN
+  IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM set_config('app.platform_shop_stock', 'on', true);
+  IF NEW.status = 'shipped' AND OLD.status = 'processing' THEN
+    FOR v_item IN
+      SELECT product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_on_hand = stock_on_hand - v_item.quantity,
+          stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+    END LOOP;
+    NEW.shipped_at := COALESCE(NEW.shipped_at, now());
+  ELSIF NEW.status = 'cancelled' AND OLD.status IN ('pending_payment', 'payment_review', 'paid', 'processing') THEN
+    FOR v_item IN
+      SELECT product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+    END LOOP;
+  END IF;
+  PERFORM set_config('app.platform_shop_stock', 'off', true);
+
+  IF NEW.status = 'delivered' AND OLD.status = 'shipped' THEN
+    NEW.delivered_at := COALESCE(NEW.delivered_at, now());
+  END IF;
+  RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS platform_shop_order_stock ON public.platform_shop_orders;
+CREATE TRIGGER platform_shop_order_stock
+  BEFORE UPDATE OF status ON public.platform_shop_orders
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_order_stock();
+
+CREATE OR REPLACE FUNCTION public.place_platform_shop_order(
+  p_tenant_id uuid,
+  p_contact_name text,
+  p_phone text,
+  p_delivery_address text,
+  p_delivery_note text,
+  p_items jsonb
+)
+RETURNS TABLE(order_id uuid, order_number text, total_kes integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_order_number text;
+  v_product_id uuid;
+  v_product public.platform_shop_products%ROWTYPE;
+  v_quantity integer;
+  v_line_total integer;
+  v_total integer := 0;
+BEGIN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array'
+     OR jsonb_array_length(p_items) < 1 OR jsonb_array_length(p_items) > 50 THEN
+    RAISE EXCEPTION 'Select between 1 and 50 order lines' USING ERRCODE = '22023';
+  END IF;
+  IF length(btrim(p_contact_name)) NOT BETWEEN 1 AND 120
+     OR length(btrim(p_phone)) NOT BETWEEN 7 AND 20
+     OR length(btrim(p_delivery_address)) NOT BETWEEN 5 AND 500
+     OR length(COALESCE(p_delivery_note, '')) > 1000 THEN
+    RAISE EXCEPTION 'Invalid contact or delivery details' USING ERRCODE = '22023';
+  END IF;
+
+  v_order_number := 'DS-' ||
+    to_char(now() AT TIME ZONE 'Africa/Nairobi', 'YYMMDD') || '-' ||
+    upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+  INSERT INTO public.platform_shop_orders (
+    order_number, tenant_id, contact_name, phone, delivery_address, delivery_note
+  )
+  VALUES (
+    v_order_number, p_tenant_id, btrim(p_contact_name), btrim(p_phone),
+    btrim(p_delivery_address), COALESCE(btrim(p_delivery_note), '')
+  )
+  RETURNING id INTO v_order_id;
+
+  FOR v_product_id IN
+    SELECT DISTINCT line.product_id
+    FROM jsonb_to_recordset(p_items) AS line(product_id uuid, quantity integer)
+    ORDER BY line.product_id
+  LOOP
+    SELECT *
+    INTO v_product
+    FROM public.platform_shop_products
+    WHERE id = v_product_id AND active
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'A selected product is no longer available' USING ERRCODE = '23514';
+    END IF;
+
+    SELECT COALESCE(sum(line.quantity), 0)::integer
+    INTO v_quantity
+    FROM jsonb_to_recordset(p_items) AS line(product_id uuid, quantity integer)
+    WHERE line.product_id = v_product_id;
+    IF v_quantity < 1 OR v_quantity > 20 THEN
+      RAISE EXCEPTION 'Invalid product quantity' USING ERRCODE = '22023';
+    END IF;
+    IF v_product.stock_on_hand - v_product.stock_reserved < v_quantity THEN
+      RAISE EXCEPTION 'Not enough stock for %', v_product.name USING ERRCODE = '23514';
+    END IF;
+
+    v_line_total := v_product.price_kes * v_quantity;
+    v_total := v_total + v_line_total;
+    PERFORM set_config('app.platform_shop_stock', 'on', true);
+    UPDATE public.platform_shop_products
+    SET stock_reserved = stock_reserved + v_quantity
+    WHERE id = v_product.id;
+    PERFORM set_config('app.platform_shop_stock', 'off', true);
+
+    INSERT INTO public.platform_shop_order_items (
+      order_id, product_id, sku, product_name, quantity, unit_price_kes, line_total_kes
+    )
+    VALUES (
+      v_order_id, v_product.id, v_product.sku, v_product.name,
+      v_quantity, v_product.price_kes, v_line_total
+    );
+  END LOOP;
+
+  IF v_total <= 0 THEN
+    RAISE EXCEPTION 'Order total must be positive' USING ERRCODE = '23514';
+  END IF;
+  UPDATE public.platform_shop_orders
+  SET subtotal_kes = v_total, total_kes = v_total
+  WHERE id = v_order_id;
+
+  RETURN QUERY SELECT v_order_id, v_order_number, v_total;
+END
+$$;
+REVOKE ALL ON FUNCTION public.place_platform_shop_order(uuid, text, text, text, text, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.place_platform_shop_order(uuid, text, text, text, text, jsonb)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.expire_platform_shop_orders(
+  p_before timestamptz DEFAULT now() - interval '20 minutes'
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_expired integer;
+BEGIN
+  UPDATE public.platform_shop_stk_payments
+  SET status = 'failed',
+      result_code = 'timeout',
+      result_description = 'The payment prompt expired.',
+      updated_at = now()
+  WHERE status = 'pending' AND created_at < p_before;
+
+  UPDATE public.platform_shop_orders o
+  SET status = 'cancelled',
+      payment_status = 'failed',
+      admin_note = CASE
+        WHEN o.admin_note = '' THEN 'Automatically cancelled after the payment reservation expired.'
+        ELSE o.admin_note
+      END
+  WHERE o.status = 'pending_payment'
+    AND o.created_at < p_before
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.platform_shop_stk_payments p
+      WHERE p.order_id = o.id AND p.status = 'pending'
+    );
+  GET DIAGNOSTICS v_expired = ROW_COUNT;
+  RETURN v_expired;
+END
+$$;
+REVOKE ALL ON FUNCTION public.expire_platform_shop_orders(timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.expire_platform_shop_orders(timestamptz)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.record_platform_shop_stk_transaction(
+  p_checkout_request_id text,
+  p_receipt_number text,
+  p_shortcode text,
+  p_amount_kes integer,
+  p_transaction_time timestamptz
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_payment public.platform_shop_stk_payments%ROWTYPE;
+  v_order public.platform_shop_orders%ROWTYPE;
+BEGIN
+  SELECT * INTO v_payment
+  FROM public.platform_shop_stk_payments
+  WHERE checkout_request_id = p_checkout_request_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'unmatched';
+  END IF;
+  IF v_payment.status IN ('completed', 'review') THEN
+    RETURN 'duplicate';
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public.platform_shop_orders
+  WHERE id = v_payment.order_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN 'unmatched';
+  END IF;
+
+  IF p_amount_kes <> v_payment.amount_kes OR p_amount_kes <> v_order.total_kes THEN
+    UPDATE public.platform_shop_stk_payments
+    SET status = 'review', receipt_number = p_receipt_number, shortcode = p_shortcode,
+        result_code = 'amount_mismatch', updated_at = now()
+    WHERE id = v_payment.id;
+    UPDATE public.platform_shop_orders
+    SET payment_status = 'review',
+        payment_receipt = p_receipt_number,
+        payment_review_reason = 'amount_mismatch',
+        status = CASE WHEN status = 'pending_payment' THEN 'payment_review' ELSE status END
+    WHERE id = v_order.id;
+    RETURN 'amount_mismatch';
+  END IF;
+
+  IF v_order.status <> 'pending_payment' OR v_payment.status = 'failed' THEN
+    UPDATE public.platform_shop_stk_payments
+    SET status = 'review', receipt_number = p_receipt_number, shortcode = p_shortcode,
+        result_code = CASE
+          WHEN v_payment.status = 'failed' THEN 'late_payment'
+          ELSE 'order_not_pending'
+        END,
+        updated_at = now()
+    WHERE id = v_payment.id;
+    UPDATE public.platform_shop_orders
+    SET payment_status = 'review',
+        payment_receipt = p_receipt_number,
+        payment_review_reason = CASE
+          WHEN v_payment.status = 'failed' THEN 'late_payment'
+          ELSE 'order_not_pending'
+        END,
+        status = CASE
+          WHEN status = 'pending_payment' THEN 'payment_review'
+          ELSE status
+        END
+    WHERE id = v_order.id;
+    IF v_payment.status = 'failed' THEN
+      RETURN 'late_payment';
+    END IF;
+    RETURN 'order_not_pending';
+  END IF;
+
+  UPDATE public.platform_shop_stk_payments
+  SET status = 'completed', receipt_number = p_receipt_number, shortcode = p_shortcode,
+      updated_at = now()
+  WHERE id = v_payment.id;
+  UPDATE public.platform_shop_orders
+  SET status = 'paid', payment_status = 'completed', payment_method = 'platform_stk',
+      payment_receipt = p_receipt_number, payment_review_reason = NULL, paid_at = p_transaction_time
+  WHERE id = v_order.id AND status = 'pending_payment';
+  RETURN 'matched';
+END
+$$;
+REVOKE ALL ON FUNCTION public.record_platform_shop_stk_transaction(text, text, text, integer, timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_platform_shop_stk_transaction(text, text, text, integer, timestamptz)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.fail_platform_shop_stk_payment(
+  p_checkout_request_id text,
+  p_result_code text,
+  p_result_description text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+BEGIN
+  UPDATE public.platform_shop_stk_payments
+  SET status = 'failed', result_code = left(p_result_code, 40),
+      result_description = left(p_result_description, 240), updated_at = now()
+  WHERE checkout_request_id = p_checkout_request_id AND status = 'pending'
+  RETURNING order_id INTO v_order_id;
+  IF v_order_id IS NULL THEN
+    RETURN false;
+  END IF;
+  UPDATE public.platform_shop_orders
+  SET payment_status = 'failed'
+  WHERE id = v_order_id AND status = 'pending_payment';
+  RETURN true;
+END
+$$;
+REVOKE ALL ON FUNCTION public.fail_platform_shop_stk_payment(text, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fail_platform_shop_stk_payment(text, text, text)
+  TO service_role;
+
+ALTER TABLE public.platform_shop_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_stk_payments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "platform shop products require aal2" ON public.platform_shop_products;
+CREATE POLICY "platform shop products require aal2"
+  ON public.platform_shop_products AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop products visible" ON public.platform_shop_products;
+CREATE POLICY "platform shop products visible"
+  ON public.platform_shop_products FOR SELECT TO authenticated
+  USING (active OR public.is_super_admin(auth.uid()));
+DROP POLICY IF EXISTS "platform shop products managed by super admin" ON public.platform_shop_products;
+CREATE POLICY "platform shop products managed by super admin"
+  ON public.platform_shop_products FOR ALL TO authenticated
+  USING (public.is_super_admin(auth.uid()))
+  WITH CHECK (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "platform shop orders require aal2" ON public.platform_shop_orders;
+CREATE POLICY "platform shop orders require aal2"
+  ON public.platform_shop_orders AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop orders visible to tenant admins" ON public.platform_shop_orders;
+CREATE POLICY "platform shop orders visible to tenant admins"
+  ON public.platform_shop_orders FOR SELECT TO authenticated
+  USING (
+    public.is_super_admin(auth.uid())
+    OR public.has_tenant_role(auth.uid(), tenant_id, ARRAY['tenant_admin']::public.app_role[])
+  );
+
+DROP POLICY IF EXISTS "platform shop order items require aal2" ON public.platform_shop_order_items;
+CREATE POLICY "platform shop order items require aal2"
+  ON public.platform_shop_order_items AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop order items visible to tenant admins" ON public.platform_shop_order_items;
+CREATE POLICY "platform shop order items visible to tenant admins"
+  ON public.platform_shop_order_items FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public.platform_shop_orders o
+      WHERE o.id = order_id
+        AND (
+          public.is_super_admin(auth.uid())
+          OR public.has_tenant_role(auth.uid(), o.tenant_id, ARRAY['tenant_admin']::public.app_role[])
+        )
+    )
+  );
+
+REVOKE ALL ON public.platform_shop_products, public.platform_shop_orders,
+  public.platform_shop_order_items, public.platform_shop_stk_payments
+  FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.platform_shop_products, public.platform_shop_orders,
+  public.platform_shop_order_items, public.platform_shop_stk_payments TO service_role;
+GRANT SELECT ON public.platform_shop_products, public.platform_shop_orders,
+  public.platform_shop_order_items TO authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.platform_shop_products,
+  public.platform_shop_orders, public.platform_shop_order_items FROM authenticated;
+-- END MIGRATION: supabase/migrations/20261222000000_platform_device_shop.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261223000000_platform_device_shop_media_and_tracking.sql
+-- Add product images, structured shipping details, courier tracking, and order timeline events
+-- to the platform device shop. Safe to re-run.
+
+ALTER TABLE public.platform_shop_products
+  ADD COLUMN IF NOT EXISTS image_url text;
+
+ALTER TABLE public.platform_shop_products
+  DROP CONSTRAINT IF EXISTS platform_shop_products_image_url_len_check;
+ALTER TABLE public.platform_shop_products
+  ADD CONSTRAINT platform_shop_products_image_url_len_check
+  CHECK (image_url IS NULL OR length(image_url) <= 750000);
+
+ALTER TABLE public.platform_shop_orders
+  ADD COLUMN IF NOT EXISTS delivery_method text NOT NULL DEFAULT 'courier',
+  ADD COLUMN IF NOT EXISTS shipping_county text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS shipping_town text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS recipient_email text,
+  ADD COLUMN IF NOT EXISTS alternate_phone text,
+  ADD COLUMN IF NOT EXISTS courier_name text,
+  ADD COLUMN IF NOT EXISTS estimated_delivery_at timestamptz,
+  ADD COLUMN IF NOT EXISTS processing_at timestamptz,
+  ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_delivery_method_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_delivery_method_check
+  CHECK (delivery_method IN ('courier', 'pickup', 'express_rider'));
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_shipping_county_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_shipping_county_check
+  CHECK (length(shipping_county) <= 80);
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_shipping_town_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_shipping_town_check
+  CHECK (length(shipping_town) <= 80);
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_recipient_email_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_recipient_email_check
+  CHECK (recipient_email IS NULL OR length(recipient_email) <= 254);
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_alternate_phone_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_alternate_phone_check
+  CHECK (alternate_phone IS NULL OR length(alternate_phone) <= 20);
+
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_courier_name_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_courier_name_check
+  CHECK (courier_name IS NULL OR length(courier_name) <= 100);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_order_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.platform_shop_orders(id) ON DELETE CASCADE,
+  status text NOT NULL CHECK (
+    status IN (
+      'pending_payment',
+      'payment_review',
+      'paid',
+      'processing',
+      'shipped',
+      'delivered',
+      'cancelled',
+      'update'
+    )
+  ),
+  title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 140),
+  detail text NOT NULL DEFAULT '' CHECK (length(detail) <= 500),
+  created_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS platform_shop_order_events_order_created_idx
+  ON public.platform_shop_order_events (order_id, created_at ASC);
+
+CREATE OR REPLACE FUNCTION public.platform_shop_order_stock()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_item record;
+BEGIN
+  IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM set_config('app.platform_shop_stock', 'on', true);
+  IF NEW.status = 'shipped' AND OLD.status = 'processing' THEN
+    FOR v_item IN
+      SELECT product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_on_hand = stock_on_hand - v_item.quantity,
+          stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+    END LOOP;
+    NEW.shipped_at := COALESCE(NEW.shipped_at, now());
+  ELSIF NEW.status = 'cancelled' AND OLD.status IN ('pending_payment', 'payment_review', 'paid', 'processing') THEN
+    FOR v_item IN
+      SELECT product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+    END LOOP;
+    NEW.cancelled_at := COALESCE(NEW.cancelled_at, now());
+  END IF;
+  PERFORM set_config('app.platform_shop_stock', 'off', true);
+
+  IF NEW.status = 'processing' AND OLD.status = 'paid' THEN
+    NEW.processing_at := COALESCE(NEW.processing_at, now());
+  ELSIF NEW.status = 'delivered' AND OLD.status = 'shipped' THEN
+    NEW.delivered_at := COALESCE(NEW.delivered_at, now());
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS platform_shop_order_stock ON public.platform_shop_orders;
+CREATE TRIGGER platform_shop_order_stock
+  BEFORE UPDATE OF status ON public.platform_shop_orders
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_order_stock();
+
+CREATE OR REPLACE FUNCTION public.platform_shop_record_order_event()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_title text;
+  v_detail text := '';
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.platform_shop_order_events (order_id, status, title, detail)
+    VALUES (
+      NEW.id,
+      NEW.status,
+      'Order placed',
+      'Order ' || NEW.order_number || ' created and stock reserved pending M-Pesa payment.'
+    );
+    RETURN NEW;
+  END IF;
+
+  IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.status = 'paid' THEN
+    v_title := 'Payment confirmed';
+    v_detail := COALESCE('M-Pesa receipt ' || NULLIF(NEW.payment_receipt, ''), 'Confirmed by platform team.');
+  ELSIF NEW.status = 'payment_review' THEN
+    v_title := 'Payment under review';
+    v_detail := COALESCE(replace(NULLIF(NEW.payment_review_reason, ''), '_', ' '), 'Held for verification.');
+  ELSIF NEW.status = 'processing' THEN
+    v_title := 'Preparing shipment';
+    v_detail := 'Hardware is being packed and verified for dispatch.';
+  ELSIF NEW.status = 'shipped' THEN
+    v_title := 'Shipped';
+    v_detail := trim(
+      both ' ' from concat_ws(
+        ' · ',
+        NULLIF(NEW.courier_name, ''),
+        CASE WHEN NULLIF(NEW.tracking_reference, '') IS NOT NULL THEN 'Tracking ' || NEW.tracking_reference END
+      )
+    );
+  ELSIF NEW.status = 'delivered' THEN
+    v_title := 'Delivered';
+    v_detail := 'Order delivered to destination.';
+  ELSIF NEW.status = 'cancelled' THEN
+    v_title := 'Order cancelled';
+    v_detail := COALESCE(NULLIF(NEW.admin_note, ''), 'Reserved stock has been released.');
+  ELSE
+    v_title := initcap(replace(NEW.status, '_', ' '));
+  END IF;
+
+  INSERT INTO public.platform_shop_order_events (order_id, status, title, detail)
+  VALUES (NEW.id, NEW.status, v_title, COALESCE(v_detail, ''));
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS platform_shop_order_events_trigger ON public.platform_shop_orders;
+CREATE TRIGGER platform_shop_order_events_trigger
+  AFTER INSERT OR UPDATE OF status ON public.platform_shop_orders
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_record_order_event();
+
+INSERT INTO public.platform_shop_order_events (order_id, status, title, detail, created_at)
+SELECT o.id, o.status, 'Order placed', 'Order ' || o.order_number || ' created.', o.created_at
+FROM public.platform_shop_orders o
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.platform_shop_order_events e WHERE e.order_id = o.id
+);
+
+ALTER TABLE public.platform_shop_order_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "platform shop order events require aal2" ON public.platform_shop_order_events;
+CREATE POLICY "platform shop order events require aal2"
+  ON public.platform_shop_order_events AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+
+DROP POLICY IF EXISTS "platform shop order events visible to tenant admins" ON public.platform_shop_order_events;
+CREATE POLICY "platform shop order events visible to tenant admins"
+  ON public.platform_shop_order_events FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1
+      FROM public.platform_shop_orders o
+      WHERE o.id = order_id
+        AND (
+          public.is_super_admin(auth.uid())
+          OR public.has_tenant_role(auth.uid(), o.tenant_id, ARRAY['tenant_admin']::public.app_role[])
+        )
+    )
+  );
+
+REVOKE ALL ON public.platform_shop_order_events FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.platform_shop_order_events TO service_role;
+GRANT SELECT ON public.platform_shop_order_events TO authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.platform_shop_order_events FROM authenticated;
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'shop-assets',
+  'shop-assets',
+  false,
+  5242880,
+  ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = EXCLUDED.public,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "shop assets super admin read" ON storage.objects;
+CREATE POLICY "shop assets super admin read" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (bucket_id = 'shop-assets' AND public.is_aal2() AND public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "shop assets super admin upload" ON storage.objects;
+CREATE POLICY "shop assets super admin upload" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'shop-assets'
+    AND public.is_aal2()
+    AND public.is_super_admin(auth.uid())
+    AND owner_id = auth.uid()::text
+  );
+
+DROP POLICY IF EXISTS "shop assets super admin delete" ON storage.objects;
+CREATE POLICY "shop assets super admin delete" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (bucket_id = 'shop-assets' AND public.is_aal2() AND public.is_super_admin(auth.uid()));
+-- END MIGRATION: supabase/migrations/20261223000000_platform_device_shop_media_and_tracking.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261224000000_platform_shop_public_sales_and_rfqs.sql
+-- Enable public direct-shop checkout and a private, auditable RFQ workflow.
+-- Safe to re-run.
+
+ALTER TABLE public.platform_shop_orders
+  ALTER COLUMN tenant_id DROP NOT NULL;
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_tenant_id_fkey;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_tenant_id_fkey
+  FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE SET NULL;
+
+ALTER TABLE public.platform_shop_orders
+  ADD COLUMN IF NOT EXISTS tax_kes integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS delivery_charge_kes integer NOT NULL DEFAULT 0;
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_tax_kes_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_tax_kes_check CHECK (tax_kes >= 0);
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_delivery_charge_kes_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_delivery_charge_kes_check CHECK (delivery_charge_kes >= 0);
+ALTER TABLE public.platform_shop_orders
+  DROP CONSTRAINT IF EXISTS platform_shop_orders_status_check;
+ALTER TABLE public.platform_shop_orders
+  ADD CONSTRAINT platform_shop_orders_status_check
+  CHECK (status IN (
+    'pending_payment', 'payment_review', 'paid', 'processing', 'awaiting_supplier',
+    'shipped', 'delivered', 'cancelled'
+  ));
+
+ALTER TABLE public.platform_shop_order_items
+  ADD COLUMN IF NOT EXISTS tax_kes integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS stock_reserved boolean;
+UPDATE public.platform_shop_order_items i
+SET stock_reserved = (
+  i.product_id IS NOT NULL
+  AND o.status IN ('pending_payment', 'payment_review', 'paid', 'processing')
+)
+FROM public.platform_shop_orders o
+WHERE i.order_id = o.id
+  AND i.stock_reserved IS DISTINCT FROM (
+    i.product_id IS NOT NULL
+    AND o.status IN ('pending_payment', 'payment_review', 'paid', 'processing')
+  );
+ALTER TABLE public.platform_shop_order_items
+  ALTER COLUMN stock_reserved SET DEFAULT true,
+  ALTER COLUMN stock_reserved SET NOT NULL;
+ALTER TABLE public.platform_shop_order_items
+  DROP CONSTRAINT IF EXISTS platform_shop_order_items_quantity_check;
+ALTER TABLE public.platform_shop_order_items
+  ADD CONSTRAINT platform_shop_order_items_quantity_check CHECK (quantity BETWEEN 1 AND 100000);
+ALTER TABLE public.platform_shop_order_items
+  DROP CONSTRAINT IF EXISTS platform_shop_order_items_tax_kes_check;
+ALTER TABLE public.platform_shop_order_items
+  ADD CONSTRAINT platform_shop_order_items_tax_kes_check CHECK (tax_kes >= 0);
+ALTER TABLE public.platform_shop_order_items
+  DROP CONSTRAINT IF EXISTS platform_shop_order_items_stock_reserved_product_check;
+ALTER TABLE public.platform_shop_order_items
+  ADD CONSTRAINT platform_shop_order_items_stock_reserved_product_check
+  CHECK (NOT stock_reserved OR product_id IS NOT NULL);
+
+ALTER TABLE public.platform_shop_order_events
+  DROP CONSTRAINT IF EXISTS platform_shop_order_events_status_check;
+ALTER TABLE public.platform_shop_order_events
+  ADD CONSTRAINT platform_shop_order_events_status_check
+  CHECK (status IN (
+    'pending_payment', 'payment_review', 'paid', 'processing', 'awaiting_supplier',
+    'shipped', 'delivered', 'cancelled', 'update'
+  ));
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_rfqs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_number text NOT NULL UNIQUE,
+  contact_name text NOT NULL CHECK (length(btrim(contact_name)) BETWEEN 1 AND 120),
+  company_name text NOT NULL DEFAULT '' CHECK (length(company_name) <= 160),
+  email text NOT NULL CHECK (length(email) BETWEEN 3 AND 254),
+  phone text NOT NULL CHECK (length(btrim(phone)) BETWEEN 7 AND 20),
+  shipping_county text NOT NULL DEFAULT '' CHECK (length(shipping_county) <= 80),
+  shipping_town text NOT NULL DEFAULT '' CHECK (length(shipping_town) <= 80),
+  delivery_address text NOT NULL DEFAULT '' CHECK (length(delivery_address) <= 500),
+  delivery_note text NOT NULL DEFAULT '' CHECK (length(delivery_note) <= 1000),
+  project_summary text NOT NULL CHECK (length(btrim(project_summary)) BETWEEN 20 AND 3000),
+  boq_storage_path text,
+  status text NOT NULL DEFAULT 'submitted' CHECK (status IN (
+    'submitted', 'under_review', 'supplier_sourcing', 'quotation_prepared',
+    'sent_to_customer', 'accepted', 'rejected', 'order_created', 'fulfilled'
+  )),
+  admin_note text NOT NULL DEFAULT '' CHECK (length(admin_note) <= 2000),
+  quote_valid_until date,
+  quote_shipping_kes integer NOT NULL DEFAULT 0 CHECK (quote_shipping_kes >= 0),
+  quote_tax_kes integer NOT NULL DEFAULT 0 CHECK (quote_tax_kes >= 0),
+  quote_total_kes bigint NOT NULL DEFAULT 0 CHECK (quote_total_kes >= 0),
+  quote_terms text NOT NULL DEFAULT '' CHECK (length(quote_terms) <= 3000),
+  quoted_at timestamptz,
+  accepted_order_id uuid REFERENCES public.platform_shop_orders(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_shop_rfqs_status_created_idx
+  ON public.platform_shop_rfqs (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS platform_shop_rfqs_phone_number_idx
+  ON public.platform_shop_rfqs (rfq_number, phone);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_rfq_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id uuid NOT NULL REFERENCES public.platform_shop_rfqs(id) ON DELETE CASCADE,
+  product_id uuid REFERENCES public.platform_shop_products(id) ON DELETE SET NULL,
+  requested_description text NOT NULL CHECK (length(btrim(requested_description)) BETWEEN 2 AND 500),
+  quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 100000),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_shop_rfq_items_rfq_idx
+  ON public.platform_shop_rfq_items (rfq_id, created_at);
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_rfq_quote_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id uuid NOT NULL REFERENCES public.platform_shop_rfqs(id) ON DELETE CASCADE,
+  product_id uuid REFERENCES public.platform_shop_products(id) ON DELETE SET NULL,
+  sku text NOT NULL DEFAULT '' CHECK (length(sku) <= 48),
+  description text NOT NULL CHECK (length(btrim(description)) BETWEEN 1 AND 500),
+  quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 100000),
+  unit_price_kes integer NOT NULL CHECK (unit_price_kes BETWEEN 1 AND 1000000),
+  tax_kes integer NOT NULL DEFAULT 0 CHECK (tax_kes >= 0),
+  line_total_kes bigint NOT NULL CHECK (line_total_kes > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_shop_rfq_quote_items_rfq_idx
+  ON public.platform_shop_rfq_quote_items (rfq_id, created_at);
+DROP INDEX IF EXISTS public.platform_shop_rfq_quote_product_once_idx;
+
+CREATE TABLE IF NOT EXISTS public.platform_shop_rfq_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id uuid NOT NULL REFERENCES public.platform_shop_rfqs(id) ON DELETE CASCADE,
+  event_type text NOT NULL CHECK (length(btrim(event_type)) BETWEEN 1 AND 60),
+  title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 140),
+  detail text NOT NULL DEFAULT '' CHECK (length(detail) <= 1000),
+  created_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_shop_rfq_events_rfq_created_idx
+  ON public.platform_shop_rfq_events (rfq_id, created_at ASC);
+
+CREATE OR REPLACE FUNCTION public.platform_shop_order_stock()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_item record;
+BEGIN
+  IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM set_config('app.platform_shop_stock', 'on', true);
+  IF NEW.status = 'shipped' AND OLD.status = 'processing' THEN
+    FOR v_item IN
+      SELECT id, product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL AND stock_reserved
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_on_hand = stock_on_hand - v_item.quantity,
+          stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+      UPDATE public.platform_shop_order_items SET stock_reserved = false WHERE id = v_item.id;
+    END LOOP;
+    NEW.shipped_at := COALESCE(NEW.shipped_at, now());
+  ELSIF NEW.status = 'cancelled'
+    AND OLD.status IN ('pending_payment', 'payment_review', 'paid', 'processing', 'awaiting_supplier') THEN
+    FOR v_item IN
+      SELECT id, product_id, quantity
+      FROM public.platform_shop_order_items
+      WHERE order_id = NEW.id AND product_id IS NOT NULL AND stock_reserved
+    LOOP
+      UPDATE public.platform_shop_products
+      SET stock_reserved = stock_reserved - v_item.quantity
+      WHERE id = v_item.product_id;
+      UPDATE public.platform_shop_order_items SET stock_reserved = false WHERE id = v_item.id;
+    END LOOP;
+    NEW.cancelled_at := COALESCE(NEW.cancelled_at, now());
+  END IF;
+  PERFORM set_config('app.platform_shop_stock', 'off', true);
+
+  IF NEW.status = 'processing' AND OLD.status = 'paid' THEN
+    NEW.processing_at := COALESCE(NEW.processing_at, now());
+  ELSIF NEW.status = 'delivered' AND OLD.status = 'shipped' THEN
+    NEW.delivered_at := COALESCE(NEW.delivered_at, now());
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.platform_shop_record_order_event()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_title text;
+  v_detail text := '';
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.platform_shop_order_events (order_id, status, title, detail)
+    VALUES (
+      NEW.id,
+      NEW.status,
+      'Order placed',
+      CASE
+        WHEN NEW.status = 'awaiting_supplier' THEN 'Order created and awaiting supplier availability confirmation.'
+        ELSE 'Order ' || NEW.order_number || ' created and stock reserved pending M-Pesa payment.'
+      END
+    );
+    RETURN NEW;
+  END IF;
+
+  IF OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.status = 'paid' THEN
+    v_title := 'Payment confirmed';
+    v_detail := COALESCE('M-Pesa receipt ' || NULLIF(NEW.payment_receipt, ''), 'Confirmed by platform team.');
+  ELSIF NEW.status = 'payment_review' THEN
+    v_title := 'Payment under review';
+    v_detail := COALESCE(replace(NULLIF(NEW.payment_review_reason, ''), '_', ' '), 'Held for verification.');
+  ELSIF NEW.status = 'processing' THEN
+    v_title := 'Preparing shipment';
+    v_detail := 'Hardware is being packed and verified for dispatch.';
+  ELSIF NEW.status = 'awaiting_supplier' THEN
+    v_title := 'Awaiting supplier';
+    v_detail := 'The platform team is confirming supplier availability before requesting payment.';
+  ELSIF NEW.status = 'shipped' THEN
+    v_title := 'Shipped';
+    v_detail := trim(
+      both ' ' from concat_ws(
+        ' · ',
+        NULLIF(NEW.courier_name, ''),
+        CASE WHEN NULLIF(NEW.tracking_reference, '') IS NOT NULL THEN 'Tracking ' || NEW.tracking_reference END
+      )
+    );
+  ELSIF NEW.status = 'delivered' THEN
+    v_title := 'Delivered';
+    v_detail := 'Order delivered to destination.';
+  ELSIF NEW.status = 'cancelled' THEN
+    v_title := 'Order cancelled';
+    v_detail := COALESCE(NULLIF(NEW.admin_note, ''), 'Reserved stock has been released.');
+  ELSE
+    v_title := initcap(replace(NEW.status, '_', ' '));
+  END IF;
+
+  INSERT INTO public.platform_shop_order_events (order_id, status, title, detail)
+  VALUES (NEW.id, NEW.status, v_title, COALESCE(v_detail, ''));
+  RETURN NEW;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.platform_shop_rfq_set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS platform_shop_rfqs_updated_at ON public.platform_shop_rfqs;
+CREATE TRIGGER platform_shop_rfqs_updated_at
+  BEFORE UPDATE ON public.platform_shop_rfqs
+  FOR EACH ROW EXECUTE FUNCTION public.platform_shop_rfq_set_updated_at();
+
+ALTER TABLE public.platform_shop_rfqs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_rfq_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_rfq_quote_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_shop_rfq_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "platform shop rfqs require aal2" ON public.platform_shop_rfqs;
+CREATE POLICY "platform shop rfqs require aal2" ON public.platform_shop_rfqs
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop rfqs visible to super admins" ON public.platform_shop_rfqs;
+CREATE POLICY "platform shop rfqs visible to super admins" ON public.platform_shop_rfqs
+  FOR SELECT TO authenticated USING (public.is_super_admin(auth.uid()));
+
+DROP POLICY IF EXISTS "platform shop rfq items require aal2" ON public.platform_shop_rfq_items;
+CREATE POLICY "platform shop rfq items require aal2" ON public.platform_shop_rfq_items
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop rfq items visible to super admins" ON public.platform_shop_rfq_items;
+CREATE POLICY "platform shop rfq items visible to super admins" ON public.platform_shop_rfq_items
+  FOR SELECT TO authenticated USING (
+    EXISTS (
+      SELECT 1 FROM public.platform_shop_rfqs r
+      WHERE r.id = rfq_id AND public.is_super_admin(auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "platform shop rfq quote items require aal2" ON public.platform_shop_rfq_quote_items;
+CREATE POLICY "platform shop rfq quote items require aal2" ON public.platform_shop_rfq_quote_items
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop rfq quote items visible to super admins" ON public.platform_shop_rfq_quote_items;
+CREATE POLICY "platform shop rfq quote items visible to super admins" ON public.platform_shop_rfq_quote_items
+  FOR SELECT TO authenticated USING (
+    EXISTS (
+      SELECT 1 FROM public.platform_shop_rfqs r
+      WHERE r.id = rfq_id AND public.is_super_admin(auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS "platform shop rfq events require aal2" ON public.platform_shop_rfq_events;
+CREATE POLICY "platform shop rfq events require aal2" ON public.platform_shop_rfq_events
+  AS RESTRICTIVE FOR ALL TO authenticated
+  USING (public.is_aal2()) WITH CHECK (public.is_aal2());
+DROP POLICY IF EXISTS "platform shop rfq events visible to super admins" ON public.platform_shop_rfq_events;
+CREATE POLICY "platform shop rfq events visible to super admins" ON public.platform_shop_rfq_events
+  FOR SELECT TO authenticated USING (
+    EXISTS (
+      SELECT 1 FROM public.platform_shop_rfqs r
+      WHERE r.id = rfq_id AND public.is_super_admin(auth.uid())
+    )
+  );
+
+REVOKE ALL ON public.platform_shop_rfqs,
+  public.platform_shop_rfq_items,
+  public.platform_shop_rfq_quote_items,
+  public.platform_shop_rfq_events
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.platform_shop_rfqs,
+  public.platform_shop_rfq_items,
+  public.platform_shop_rfq_quote_items,
+  public.platform_shop_rfq_events TO authenticated;
+GRANT ALL ON public.platform_shop_rfqs,
+  public.platform_shop_rfq_items,
+  public.platform_shop_rfq_quote_items,
+  public.platform_shop_rfq_events TO service_role;
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'shop-rfq-files',
+  'shop-rfq-files',
+  false,
+  3145728,
+  ARRAY[
+    'application/pdf',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  ]
+)
+ON CONFLICT (id) DO UPDATE
+SET public = EXCLUDED.public,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "shop RFQ files super admin read" ON storage.objects;
+CREATE POLICY "shop RFQ files super admin read" ON storage.objects
+  FOR SELECT TO authenticated
+  USING (bucket_id = 'shop-rfq-files' AND public.is_aal2() AND public.is_super_admin(auth.uid()));
+DROP POLICY IF EXISTS "shop RFQ files super admin upload" ON storage.objects;
+CREATE POLICY "shop RFQ files super admin upload" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    bucket_id = 'shop-rfq-files'
+    AND public.is_aal2()
+    AND public.is_super_admin(auth.uid())
+    AND owner_id = auth.uid()::text
+  );
+DROP POLICY IF EXISTS "shop RFQ files super admin delete" ON storage.objects;
+CREATE POLICY "shop RFQ files super admin delete" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (bucket_id = 'shop-rfq-files' AND public.is_aal2() AND public.is_super_admin(auth.uid()));
+
+CREATE OR REPLACE FUNCTION public.submit_platform_shop_rfq(
+  p_contact_name text,
+  p_company_name text,
+  p_email text,
+  p_phone text,
+  p_shipping_county text,
+  p_shipping_town text,
+  p_delivery_address text,
+  p_delivery_note text,
+  p_project_summary text,
+  p_boq_storage_path text,
+  p_requested_items jsonb
+)
+RETURNS TABLE(rfq_id uuid, rfq_number text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id uuid;
+  v_number text;
+  v_item record;
+BEGIN
+  IF length(btrim(p_contact_name)) NOT BETWEEN 1 AND 120
+     OR length(COALESCE(p_company_name, '')) > 160
+     OR length(p_email) NOT BETWEEN 3 AND 254
+     OR p_email !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+     OR length(btrim(p_phone)) NOT BETWEEN 7 AND 20
+     OR length(COALESCE(p_shipping_county, '')) > 80
+     OR length(COALESCE(p_shipping_town, '')) > 80
+     OR length(COALESCE(p_delivery_address, '')) > 500
+     OR length(COALESCE(p_delivery_note, '')) > 1000
+     OR length(btrim(p_project_summary)) NOT BETWEEN 20 AND 3000 THEN
+    RAISE EXCEPTION 'Invalid RFQ contact or project details' USING ERRCODE = '22023';
+  END IF;
+  IF p_requested_items IS NULL
+     OR jsonb_typeof(p_requested_items) <> 'array'
+     OR jsonb_array_length(p_requested_items) > 50
+     OR (jsonb_array_length(p_requested_items) = 0 AND p_boq_storage_path IS NULL) THEN
+    RAISE EXCEPTION 'Add requested items or attach a bill of quantities' USING ERRCODE = '22023';
+  END IF;
+  IF p_boq_storage_path IS NOT NULL
+     AND (p_boq_storage_path !~ '^rfqs/[A-Za-z0-9._/-]{1,240}$'
+       OR position('..' IN p_boq_storage_path) > 0) THEN
+    RAISE EXCEPTION 'Invalid RFQ attachment path' USING ERRCODE = '22023';
+  END IF;
+
+  v_number := 'RFQ-' ||
+    to_char(now() AT TIME ZONE 'Africa/Nairobi', 'YYMMDD') || '-' ||
+    upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+  INSERT INTO public.platform_shop_rfqs (
+    rfq_number, contact_name, company_name, email, phone, shipping_county,
+    shipping_town, delivery_address, delivery_note, project_summary, boq_storage_path
+  )
+  VALUES (
+    v_number, btrim(p_contact_name), btrim(COALESCE(p_company_name, '')),
+    lower(btrim(p_email)), btrim(p_phone), btrim(COALESCE(p_shipping_county, '')),
+    btrim(COALESCE(p_shipping_town, '')), btrim(COALESCE(p_delivery_address, '')),
+    btrim(COALESCE(p_delivery_note, '')), btrim(p_project_summary), p_boq_storage_path
+  )
+  RETURNING id INTO v_id;
+
+  FOR v_item IN
+    SELECT line.description, line.quantity, line.product_id
+    FROM jsonb_to_recordset(p_requested_items) AS line(
+      description text,
+      quantity integer,
+      product_id uuid
+    )
+  LOOP
+    IF length(btrim(v_item.description)) NOT BETWEEN 2 AND 500
+       OR v_item.quantity NOT BETWEEN 1 AND 100000 THEN
+      RAISE EXCEPTION 'Invalid requested quote item' USING ERRCODE = '22023';
+    END IF;
+    IF v_item.product_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.platform_shop_products p
+      WHERE p.id = v_item.product_id AND p.active
+    ) THEN
+      RAISE EXCEPTION 'A selected catalogue product is no longer available' USING ERRCODE = '23514';
+    END IF;
+    INSERT INTO public.platform_shop_rfq_items (
+      rfq_id, product_id, requested_description, quantity
+    )
+    VALUES (v_id, v_item.product_id, btrim(v_item.description), v_item.quantity);
+  END LOOP;
+
+  INSERT INTO public.platform_shop_rfq_events (rfq_id, event_type, title, detail)
+  VALUES (v_id, 'submitted', 'Request received', 'Your quotation request was submitted successfully.');
+  RETURN QUERY SELECT v_id, v_number;
+END
+$$;
+REVOKE ALL ON FUNCTION public.submit_platform_shop_rfq(
+  text, text, text, text, text, text, text, text, text, text, jsonb
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_platform_shop_rfq(
+  text, text, text, text, text, text, text, text, text, text, jsonb
+) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.save_platform_shop_rfq_quote(
+  p_rfq_id uuid,
+  p_status text,
+  p_admin_note text,
+  p_quote_terms text,
+  p_quote_valid_until date,
+  p_quote_shipping_kes integer,
+  p_quote_items jsonb,
+  p_actor_id uuid
+)
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_rfq public.platform_shop_rfqs%ROWTYPE;
+  v_item record;
+  v_subtotal bigint := 0;
+  v_tax bigint := 0;
+  v_total bigint := 0;
+  v_count integer := 0;
+  v_product public.platform_shop_products%ROWTYPE;
+BEGIN
+  SELECT * INTO v_rfq
+  FROM public.platform_shop_rfqs
+  WHERE id = p_rfq_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RFQ not found'; END IF;
+  IF p_status NOT IN (
+    'submitted', 'under_review', 'supplier_sourcing', 'quotation_prepared',
+    'sent_to_customer', 'rejected'
+  ) THEN
+    RAISE EXCEPTION 'Invalid RFQ status' USING ERRCODE = '22023';
+  END IF;
+  IF length(COALESCE(p_admin_note, '')) > 2000
+     OR length(COALESCE(p_quote_terms, '')) > 3000
+     OR COALESCE(p_quote_shipping_kes, -1) < 0
+     OR p_quote_items IS NULL
+     OR jsonb_typeof(p_quote_items) <> 'array'
+     OR jsonb_array_length(p_quote_items) > 100 THEN
+    RAISE EXCEPTION 'Invalid quotation details' USING ERRCODE = '22023';
+  END IF;
+  IF p_status IS DISTINCT FROM v_rfq.status AND NOT (
+    (v_rfq.status = 'submitted' AND p_status IN ('under_review', 'rejected'))
+    OR (v_rfq.status = 'under_review' AND p_status IN ('supplier_sourcing', 'quotation_prepared', 'rejected'))
+    OR (v_rfq.status = 'supplier_sourcing' AND p_status IN ('quotation_prepared', 'rejected'))
+    OR (v_rfq.status = 'quotation_prepared' AND p_status IN ('quotation_prepared', 'sent_to_customer', 'rejected'))
+    OR (v_rfq.status = 'sent_to_customer' AND p_status IN ('sent_to_customer', 'rejected'))
+  ) THEN
+    RAISE EXCEPTION 'That RFQ status transition is not allowed' USING ERRCODE = '22023';
+  END IF;
+
+  DELETE FROM public.platform_shop_rfq_quote_items WHERE rfq_id = p_rfq_id;
+  FOR v_item IN
+    SELECT line.product_id, line.sku, line.description, line.quantity,
+           line.unit_price_kes, line.tax_kes
+    FROM jsonb_to_recordset(p_quote_items) AS line(
+      product_id uuid,
+      sku text,
+      description text,
+      quantity integer,
+      unit_price_kes integer,
+      tax_kes integer
+    )
+  LOOP
+    IF length(btrim(v_item.description)) NOT BETWEEN 1 AND 500
+       OR v_item.quantity NOT BETWEEN 1 AND 100000
+       OR v_item.unit_price_kes NOT BETWEEN 1 AND 1000000
+       OR COALESCE(v_item.tax_kes, -1) < 0 THEN
+      RAISE EXCEPTION 'Invalid quotation line' USING ERRCODE = '22023';
+    END IF;
+    IF v_item.product_id IS NOT NULL THEN
+      SELECT * INTO v_product
+      FROM public.platform_shop_products
+      WHERE id = v_item.product_id AND active;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Quoted catalogue product is inactive'; END IF;
+    END IF;
+    v_count := v_count + 1;
+    v_subtotal := v_subtotal + (v_item.quantity::bigint * v_item.unit_price_kes::bigint);
+    v_tax := v_tax + COALESCE(v_item.tax_kes, 0)::bigint;
+    IF v_subtotal + v_tax + p_quote_shipping_kes > 2000000000 THEN
+      RAISE EXCEPTION 'Quotation total exceeds the supported order limit' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public.platform_shop_rfq_quote_items (
+      rfq_id, product_id, sku, description, quantity,
+      unit_price_kes, tax_kes, line_total_kes
+    )
+    VALUES (
+      p_rfq_id, v_item.product_id,
+      CASE WHEN v_item.product_id IS NOT NULL THEN v_product.sku ELSE left(COALESCE(v_item.sku, ''), 48) END,
+      btrim(v_item.description), v_item.quantity, v_item.unit_price_kes,
+      COALESCE(v_item.tax_kes, 0),
+      v_item.quantity::bigint * v_item.unit_price_kes::bigint
+    );
+  END LOOP;
+  v_total := v_subtotal + v_tax + p_quote_shipping_kes;
+  IF p_status IN ('quotation_prepared', 'sent_to_customer') AND v_count = 0 THEN
+    RAISE EXCEPTION 'Add at least one quotation line before preparing the quote' USING ERRCODE = '22023';
+  END IF;
+  IF p_status = 'sent_to_customer'
+     AND (
+       p_quote_valid_until IS NULL
+       OR p_quote_valid_until < (now() AT TIME ZONE 'Africa/Nairobi')::date
+       OR length(btrim(COALESCE(p_quote_terms, ''))) = 0
+     ) THEN
+    RAISE EXCEPTION 'A valid expiry date and quotation terms are required before sending' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.platform_shop_rfqs
+  SET status = p_status,
+      admin_note = btrim(COALESCE(p_admin_note, '')),
+      quote_terms = btrim(COALESCE(p_quote_terms, '')),
+      quote_valid_until = p_quote_valid_until,
+      quote_shipping_kes = p_quote_shipping_kes,
+      quote_tax_kes = v_tax::integer,
+      quote_total_kes = v_total,
+      quoted_at = CASE WHEN p_status IN ('quotation_prepared', 'sent_to_customer') THEN now() ELSE quoted_at END
+  WHERE id = p_rfq_id;
+
+  INSERT INTO public.platform_shop_rfq_events (rfq_id, event_type, title, detail, created_by)
+  VALUES (
+    p_rfq_id,
+    p_status,
+    CASE p_status
+      WHEN 'under_review' THEN 'Request under review'
+      WHEN 'supplier_sourcing' THEN 'Sourcing equipment'
+      WHEN 'quotation_prepared' THEN 'Quotation prepared'
+      WHEN 'sent_to_customer' THEN 'Quotation sent'
+      WHEN 'rejected' THEN 'Request declined'
+      ELSE 'Request updated'
+    END,
+    left(COALESCE(p_admin_note, ''), 1000),
+    p_actor_id
+  );
+  RETURN v_total;
+END
+$$;
+REVOKE ALL ON FUNCTION public.save_platform_shop_rfq_quote(
+  uuid, text, text, text, date, integer, jsonb, uuid
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_platform_shop_rfq_quote(
+  uuid, text, text, text, date, integer, jsonb, uuid
+) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.respond_platform_shop_rfq(
+  p_rfq_number text,
+  p_phone text,
+  p_accept boolean
+)
+RETURNS TABLE(order_id uuid, order_number text, order_status text, total_kes integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_rfq public.platform_shop_rfqs%ROWTYPE;
+  v_order_id uuid := NULL;
+  v_order_number text := NULL;
+  v_order_status text := NULL;
+  v_subtotal bigint;
+  v_total bigint;
+  v_has_manual boolean;
+  v_item record;
+  v_product public.platform_shop_products%ROWTYPE;
+BEGIN
+  SELECT * INTO v_rfq
+  FROM public.platform_shop_rfqs
+  WHERE rfq_number = upper(btrim(p_rfq_number))
+    AND phone = btrim(p_phone)
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No quotation matched that reference and phone number';
+  END IF;
+  IF v_rfq.status <> 'sent_to_customer' THEN
+    RAISE EXCEPTION 'This quotation is no longer awaiting a response';
+  END IF;
+  IF v_rfq.quote_valid_until IS NULL
+     OR v_rfq.quote_valid_until < (now() AT TIME ZONE 'Africa/Nairobi')::date THEN
+    RAISE EXCEPTION 'This quotation has expired';
+  END IF;
+
+  IF NOT p_accept THEN
+    UPDATE public.platform_shop_rfqs SET status = 'rejected' WHERE id = v_rfq.id;
+    INSERT INTO public.platform_shop_rfq_events (rfq_id, event_type, title, detail)
+    VALUES (v_rfq.id, 'rejected', 'Quotation declined', 'The customer declined the quotation.');
+    RETURN QUERY SELECT NULL::uuid, NULL::text, 'rejected'::text, 0;
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.platform_shop_rfq_quote_items WHERE rfq_id = v_rfq.id) THEN
+    RAISE EXCEPTION 'This quotation has no line items';
+  END IF;
+  SELECT EXISTS (
+    SELECT 1 FROM public.platform_shop_rfq_quote_items
+    WHERE rfq_id = v_rfq.id AND product_id IS NULL
+  ) INTO v_has_manual;
+
+  v_subtotal := (
+    SELECT COALESCE(sum(quantity::bigint * unit_price_kes::bigint), 0)
+    FROM public.platform_shop_rfq_quote_items
+    WHERE rfq_id = v_rfq.id
+  );
+  v_total := v_subtotal + v_rfq.quote_tax_kes + v_rfq.quote_shipping_kes;
+  IF v_total <= 0 OR v_total > 2000000000 THEN
+    RAISE EXCEPTION 'Quotation total is outside the supported order range';
+  END IF;
+
+  v_order_number := 'DS-' ||
+    to_char(now() AT TIME ZONE 'Africa/Nairobi', 'YYMMDD') || '-' ||
+    upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+  v_order_status := CASE WHEN v_has_manual THEN 'awaiting_supplier' ELSE 'pending_payment' END;
+  INSERT INTO public.platform_shop_orders (
+    order_number, tenant_id, status, contact_name, phone, recipient_email,
+    shipping_county, shipping_town, delivery_address, delivery_note,
+    subtotal_kes, tax_kes, delivery_charge_kes, total_kes
+  )
+  VALUES (
+    v_order_number, NULL, v_order_status, v_rfq.contact_name, v_rfq.phone, v_rfq.email,
+    v_rfq.shipping_county, v_rfq.shipping_town,
+    COALESCE(NULLIF(v_rfq.delivery_address, ''), 'Collection to be arranged'),
+    v_rfq.delivery_note, v_subtotal::integer, v_rfq.quote_tax_kes,
+    v_rfq.quote_shipping_kes, v_total::integer
+  )
+  RETURNING id INTO v_order_id;
+
+  IF NOT v_has_manual THEN
+    FOR v_item IN
+      SELECT q.product_id, q.quantity
+      FROM public.platform_shop_rfq_quote_items q
+      WHERE q.rfq_id = v_rfq.id
+      ORDER BY q.product_id
+    LOOP
+      SELECT * INTO v_product
+      FROM public.platform_shop_products
+      WHERE id = v_item.product_id AND active
+      FOR UPDATE;
+      IF NOT FOUND OR v_product.stock_on_hand - v_product.stock_reserved < v_item.quantity THEN
+        RAISE EXCEPTION 'Quoted stock is no longer available; contact the platform team'
+          USING ERRCODE = '23514';
+      END IF;
+      PERFORM set_config('app.platform_shop_stock', 'on', true);
+      UPDATE public.platform_shop_products
+      SET stock_reserved = stock_reserved + v_item.quantity
+      WHERE id = v_item.product_id;
+      PERFORM set_config('app.platform_shop_stock', 'off', true);
+    END LOOP;
+  END IF;
+
+  INSERT INTO public.platform_shop_order_items (
+    order_id, product_id, sku, product_name, quantity,
+    unit_price_kes, line_total_kes, tax_kes, stock_reserved
+  )
+  SELECT
+    v_order_id,
+    q.product_id,
+    COALESCE(NULLIF(q.sku, ''), 'RFQ'),
+    q.description,
+    q.quantity,
+    q.unit_price_kes,
+    q.line_total_kes::integer,
+    q.tax_kes,
+    (NOT v_has_manual AND q.product_id IS NOT NULL)
+  FROM public.platform_shop_rfq_quote_items q
+  WHERE q.rfq_id = v_rfq.id;
+
+  UPDATE public.platform_shop_rfqs
+  SET status = 'order_created', accepted_order_id = v_order_id
+  WHERE id = v_rfq.id;
+  INSERT INTO public.platform_shop_rfq_events (rfq_id, event_type, title, detail)
+  VALUES (
+    v_rfq.id, 'order_created', 'Quote accepted',
+    'Order ' || v_order_number || ' was created from the accepted quotation.'
+  );
+  RETURN QUERY SELECT v_order_id, v_order_number, v_order_status, v_total::integer;
+END
+$$;
+REVOKE ALL ON FUNCTION public.respond_platform_shop_rfq(text, text, boolean)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.respond_platform_shop_rfq(text, text, boolean)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.confirm_platform_shop_order_availability(
+  p_order_id uuid,
+  p_actor_id uuid
+)
+RETURNS TABLE(order_number text, phone text, total_kes integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.platform_shop_orders%ROWTYPE;
+  v_item record;
+  v_product public.platform_shop_products%ROWTYPE;
+BEGIN
+  SELECT * INTO v_order
+  FROM public.platform_shop_orders
+  WHERE id = p_order_id
+  FOR UPDATE;
+  IF NOT FOUND OR v_order.status <> 'awaiting_supplier' THEN
+    RAISE EXCEPTION 'This order is not awaiting supplier availability confirmation';
+  END IF;
+
+  FOR v_item IN
+    SELECT id, product_id, quantity
+    FROM public.platform_shop_order_items
+    WHERE order_id = p_order_id AND product_id IS NOT NULL AND NOT stock_reserved
+    ORDER BY product_id
+  LOOP
+    SELECT * INTO v_product
+    FROM public.platform_shop_products
+    WHERE id = v_item.product_id AND active
+    FOR UPDATE;
+    IF NOT FOUND OR v_product.stock_on_hand - v_product.stock_reserved < v_item.quantity THEN
+      RAISE EXCEPTION 'Catalogue stock changed; confirm availability again after review'
+        USING ERRCODE = '23514';
+    END IF;
+    PERFORM set_config('app.platform_shop_stock', 'on', true);
+    UPDATE public.platform_shop_products
+    SET stock_reserved = stock_reserved + v_item.quantity
+    WHERE id = v_item.product_id;
+    PERFORM set_config('app.platform_shop_stock', 'off', true);
+    UPDATE public.platform_shop_order_items SET stock_reserved = true WHERE id = v_item.id;
+  END LOOP;
+
+  UPDATE public.platform_shop_orders
+  SET status = 'pending_payment'
+  WHERE id = p_order_id;
+  INSERT INTO public.platform_shop_order_events (order_id, status, title, detail, created_by)
+  VALUES (
+    p_order_id, 'update', 'Availability confirmed',
+    'Supplier availability was confirmed by the platform team. An M-Pesa prompt is being prepared.',
+    p_actor_id
+  );
+  RETURN QUERY SELECT v_order.order_number, v_order.phone, v_order.total_kes;
+END
+$$;
+REVOKE ALL ON FUNCTION public.confirm_platform_shop_order_availability(uuid, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.confirm_platform_shop_order_availability(uuid, uuid)
+  TO service_role;
+-- END MIGRATION: supabase/migrations/20261224000000_platform_shop_public_sales_and_rfqs.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261226000000_portal_layout_animation.sql
+ALTER TABLE public.captive_portals
+  ADD COLUMN IF NOT EXISTS layout text NOT NULL DEFAULT 'list',
+  ADD COLUMN IF NOT EXISTS animation text NOT NULL DEFAULT 'none';
+-- END MIGRATION: supabase/migrations/20261226000000_portal_layout_animation.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261227000000_platform_stk_whole_shillings.sql
+-- The prompt charges whole shillings (rounded up), so match the invoice the same way.
+CREATE OR REPLACE FUNCTION public.record_platform_stk_transaction(
+  p_checkout_request_id text,
+  p_transaction_id text,
+  p_shortcode text,
+  p_amount numeric,
+  p_transaction_time timestamptz
+)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_payment public.platform_stk_payments%ROWTYPE;
+  v_commission public.platform_commissions%ROWTYPE;
+  v_transaction_id uuid;
+  v_status text;
+BEGIN
+  SELECT *
+  INTO v_payment
+  FROM public.platform_stk_payments
+  WHERE checkout_request_id = p_checkout_request_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN 'unmatched';
+  END IF;
+
+  SELECT *
+  INTO v_commission
+  FROM public.platform_commissions
+  WHERE id = v_payment.invoice_id
+  FOR UPDATE;
+
+  INSERT INTO public.platform_mpesa_transactions (
+    transaction_id, shortcode, bill_ref_number, amount, transaction_time,
+    commission_id, status, payment_method
+  )
+  VALUES (
+    p_transaction_id,
+    p_shortcode,
+    v_commission.payment_reference,
+    p_amount,
+    p_transaction_time,
+    v_commission.id,
+    'unmatched',
+    'stk'
+  )
+  ON CONFLICT (transaction_id) DO NOTHING
+  RETURNING id INTO v_transaction_id;
+
+  IF v_transaction_id IS NULL THEN
+    RETURN 'duplicate';
+  END IF;
+
+  IF v_commission.status = 'collected' THEN
+    v_status := 'invoice_already_paid';
+  ELSIF ceil(v_commission.commission_amount) <> ceil(p_amount) THEN
+    v_status := 'amount_mismatch';
+  ELSE
+    UPDATE public.platform_commissions
+    SET status = 'collected',
+        mpesa_receipt = p_transaction_id,
+        tenant_mpesa_receipt = p_transaction_id,
+        collected_at = p_transaction_time
+    WHERE id = v_commission.id
+      AND status = 'pending';
+    IF FOUND THEN
+      v_status := 'matched';
+    ELSE
+      v_status := 'invoice_already_paid';
+    END IF;
+  END IF;
+
+  UPDATE public.platform_mpesa_transactions
+  SET status = v_status
+  WHERE id = v_transaction_id;
+
+  UPDATE public.platform_stk_payments
+  SET status = 'completed', updated_at = now()
+  WHERE id = v_payment.id;
+
+  RETURN v_status;
+END
+$$;
+-- END MIGRATION: supabase/migrations/20261227000000_platform_stk_whole_shillings.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261227000100_session_log_details.sql
+-- Who the session belonged to, captured when it starts so history stays correct later.
+ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS phone text;
+ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS package_name text;
+CREATE INDEX IF NOT EXISTS sessions_router_open_idx
+  ON public.sessions (router_id) WHERE status = 'active';
+-- END MIGRATION: supabase/migrations/20261227000100_session_log_details.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261228000000_configurable_commission_rates.sql
+-- Super admin sets the commission rates. Also restores the hotspot / PPPoE split,
+-- which 20261210000000_demo_workspaces.sql replaced with the old flat rate.
+ALTER TABLE public.platform_billing_config
+  ADD COLUMN IF NOT EXISTS hotspot_commission_pct numeric(5,2) NOT NULL DEFAULT 2
+    CHECK (hotspot_commission_pct BETWEEN 0 AND 100),
+  ADD COLUMN IF NOT EXISTS pppoe_commission_pct numeric(5,2) NOT NULL DEFAULT 1
+    CHECK (pppoe_commission_pct BETWEEN 0 AND 100);
+
+-- The old rule only allowed exactly 2% and 1%.
+ALTER TABLE public.platform_commissions
+  DROP CONSTRAINT IF EXISTS platform_commissions_tiered_amounts_check;
+ALTER TABLE public.platform_commissions
+  ADD CONSTRAINT platform_commissions_tiered_amounts_check CHECK (
+    num_nulls(hotspot_gross_amount, pppoe_gross_amount, hotspot_commission_amount,
+      pppoe_commission_amount, hotspot_commission_rate_pct, pppoe_commission_rate_pct) = 6
+    OR (
+      num_nulls(hotspot_gross_amount, pppoe_gross_amount, hotspot_commission_amount,
+        pppoe_commission_amount, hotspot_commission_rate_pct, pppoe_commission_rate_pct) = 0
+      AND hotspot_commission_rate_pct BETWEEN 0 AND 100
+      AND pppoe_commission_rate_pct BETWEEN 0 AND 100
+      AND hotspot_gross_amount >= 0
+      AND pppoe_gross_amount >= 0
+      AND hotspot_commission_amount = round(hotspot_gross_amount * hotspot_commission_rate_pct / 100, 2)
+      AND pppoe_commission_amount = round(pppoe_gross_amount * pppoe_commission_rate_pct / 100, 2)
+      AND gross_amount = hotspot_gross_amount + pppoe_gross_amount
+      AND (
+        commission_amount = round(hotspot_commission_amount + pppoe_commission_amount, 0)
+        OR (status = 'collected' AND commission_amount = hotspot_commission_amount + pppoe_commission_amount)
+      )
+    )
+  );
+
+CREATE OR REPLACE FUNCTION public.generate_monthly_platform_commission_invoices(
+  p_now timestamptz DEFAULT now()
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_local_month timestamp;
+  v_month timestamp;
+  v_period_start timestamptz;
+  v_period_end timestamptz;
+  v_tenant record;
+  v_existing public.platform_commissions%ROWTYPE;
+  v_tracking_start timestamptz;
+  v_invoice_number text;
+  v_count integer := 0;
+  v_hotspot_pct numeric(5,2);
+  v_pppoe_pct numeric(5,2);
+BEGIN
+  v_local_month := date_trunc('month', p_now AT TIME ZONE 'Africa/Nairobi');
+  SELECT commission_tracking_starts_at, hotspot_commission_pct, pppoe_commission_pct
+  INTO v_tracking_start, v_hotspot_pct, v_pppoe_pct
+  FROM public.platform_billing_config
+  WHERE id = 1;
+
+  FOR v_month IN
+    SELECT DISTINCT date_trunc('month', p.created_at AT TIME ZONE 'Africa/Nairobi')
+    FROM public.payments p
+    JOIN public.packages pkg
+      ON pkg.id = p.package_id
+     AND pkg.tenant_id = p.tenant_id
+    WHERE p.status = 'success'
+      AND pkg.kind IN ('hotspot', 'voucher', 'hotspot_tv', 'pppoe')
+      AND p.created_at >= v_tracking_start
+      AND p.created_at < (v_local_month AT TIME ZONE 'Africa/Nairobi')
+    ORDER BY 1
+  LOOP
+    v_period_start := v_month AT TIME ZONE 'Africa/Nairobi';
+    v_period_end := (v_month + interval '1 month') AT TIME ZONE 'Africa/Nairobi';
+
+    FOR v_tenant IN
+      SELECT
+        t.id,
+        t.slug,
+        COALESCE(sum(p.amount) FILTER (WHERE pkg.kind IN ('hotspot', 'voucher', 'hotspot_tv')), 0)
+          ::numeric(14,2) AS hotspot_gross_amount,
+        COALESCE(sum(p.amount) FILTER (WHERE pkg.kind = 'pppoe'), 0)
+          ::numeric(14,2) AS pppoe_gross_amount,
+        round(COALESCE(sum(p.amount) FILTER (WHERE pkg.kind IN ('hotspot', 'voucher', 'hotspot_tv')), 0) * v_hotspot_pct / 100, 2)
+          ::numeric(14,2) AS hotspot_commission_amount,
+        round(COALESCE(sum(p.amount) FILTER (WHERE pkg.kind = 'pppoe'), 0) * v_pppoe_pct / 100, 2)
+          ::numeric(14,2) AS pppoe_commission_amount
+      FROM public.payments p
+      JOIN public.packages pkg
+        ON pkg.id = p.package_id
+       AND pkg.tenant_id = p.tenant_id
+      JOIN public.tenants t ON t.id = p.tenant_id
+      WHERE p.status = 'success'
+        AND NOT t.is_demo
+        AND pkg.kind IN ('hotspot', 'voucher', 'hotspot_tv', 'pppoe')
+        AND p.created_at >= GREATEST(v_period_start, v_tracking_start)
+        AND p.created_at < v_period_end
+      GROUP BY t.id, t.slug
+      HAVING round(
+        round(COALESCE(sum(p.amount) FILTER (WHERE pkg.kind IN ('hotspot', 'voucher', 'hotspot_tv')), 0) * v_hotspot_pct / 100, 2)
+        + round(COALESCE(sum(p.amount) FILTER (WHERE pkg.kind = 'pppoe'), 0) * v_pppoe_pct / 100, 2),
+        0
+      ) > 0
+    LOOP
+      v_invoice_number :=
+        'INV-' || to_char(v_month, 'YYYYMM') || '-' ||
+        upper(replace(v_tenant.id::text, '-', ''));
+
+      SELECT pc.*
+      INTO v_existing
+      FROM public.platform_commissions pc
+      WHERE pc.tenant_id = v_tenant.id
+        AND pc.period_start < v_period_end
+        AND pc.period_end >= v_period_start
+      ORDER BY (pc.status = 'collected') DESC, pc.created_at
+      LIMIT 1
+      FOR UPDATE;
+
+      IF FOUND THEN
+        IF v_existing.status <> 'collected' AND v_existing.invoice_number IS NULL THEN
+          UPDATE public.platform_commissions
+          SET period_start = v_period_start,
+              period_end = v_period_end,
+              hotspot_gross_amount = v_tenant.hotspot_gross_amount,
+              pppoe_gross_amount = v_tenant.pppoe_gross_amount,
+              hotspot_commission_amount = v_tenant.hotspot_commission_amount,
+              pppoe_commission_amount = v_tenant.pppoe_commission_amount,
+              hotspot_commission_rate_pct = v_hotspot_pct,
+              pppoe_commission_rate_pct = v_pppoe_pct,
+              gross_amount = v_tenant.hotspot_gross_amount + v_tenant.pppoe_gross_amount,
+              commission_amount = round(
+                v_tenant.hotspot_commission_amount + v_tenant.pppoe_commission_amount, 0
+              ),
+              commission_rate_pct = NULL,
+              invoice_number = COALESCE(invoice_number, v_invoice_number),
+              issued_at = COALESCE(issued_at, p_now),
+              due_at = COALESCE(due_at, p_now + interval '72 hours'),
+              email_status = CASE
+                WHEN invoice_number IS NULL THEN 'pending'
+                ELSE email_status
+              END
+          WHERE id = v_existing.id;
+          v_count := v_count + 1;
+        END IF;
+      ELSE
+        INSERT INTO public.platform_commissions (
+          tenant_id, period_start, period_end, gross_amount, commission_amount,
+          commission_rate_pct, hotspot_gross_amount, pppoe_gross_amount,
+          hotspot_commission_amount, pppoe_commission_amount,
+          hotspot_commission_rate_pct, pppoe_commission_rate_pct,
+          invoice_number, issued_at, due_at, status, email_status
+        )
+        VALUES (
+          v_tenant.id, v_period_start, v_period_end,
+          v_tenant.hotspot_gross_amount + v_tenant.pppoe_gross_amount,
+          round(v_tenant.hotspot_commission_amount + v_tenant.pppoe_commission_amount, 0),
+          NULL, v_tenant.hotspot_gross_amount, v_tenant.pppoe_gross_amount,
+          v_tenant.hotspot_commission_amount, v_tenant.pppoe_commission_amount, v_hotspot_pct, v_pppoe_pct,
+          v_invoice_number, p_now, p_now + interval '72 hours', 'pending', 'pending'
+        )
+        ON CONFLICT (tenant_id, period_start, period_end) DO NOTHING;
+        IF FOUND THEN
+          v_count := v_count + 1;
+        END IF;
+      END IF;
+    END LOOP;
+  END LOOP;
+
+  RETURN v_count;
+END
+$$;
+-- END MIGRATION: supabase/migrations/20261228000000_configurable_commission_rates.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261229000000_outage_recovery_fixes.sql
+-- Outage recovery: restore customers who had moved routers, restore Phone + TV purchases in full,
+-- and remember who has already been told by SMS. Safe to run more than once.
+ALTER TABLE public.hotspot_recovery_items ADD COLUMN IF NOT EXISTS notified_at timestamptz;
+
+CREATE OR REPLACE FUNCTION public.apply_hotspot_outage_recovery(
+  p_tenant_id uuid,
+  p_router_id uuid,
+  p_outage_started_at timestamptz,
+  p_outage_ended_at timestamptz,
+  p_recovery_mode text,
+  p_reason text,
+  p_created_by uuid,
+  p_items jsonb
+)
+RETURNS TABLE(batch_id uuid, payment_id uuid, expires_at timestamptz)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_batch_id uuid;
+  v_item jsonb;
+  v_payment public.payments%ROWTYPE;
+  v_payment_id uuid;
+  v_connected_seconds integer;
+  v_restored_seconds integer;
+  v_estimated boolean;
+  v_new_expires_at timestamptz;
+  v_count integer := 0;
+BEGIN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' THEN
+    RAISE EXCEPTION 'Invalid hotspot recovery items';
+  END IF;
+
+  IF p_outage_ended_at <= p_outage_started_at
+    OR p_outage_ended_at > now()
+    OR p_recovery_mode NOT IN ('tracked', 'manual')
+    OR length(trim(p_reason)) < 3
+    OR jsonb_array_length(p_items) < 1
+    OR jsonb_array_length(p_items) > 500
+  THEN
+    RAISE EXCEPTION 'Invalid hotspot recovery request';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.routers
+    WHERE id = p_router_id AND tenant_id = p_tenant_id
+  ) THEN
+    RAISE EXCEPTION 'The recovery router does not belong to this tenant';
+  END IF;
+
+  INSERT INTO public.hotspot_recovery_batches (
+    tenant_id, router_id, outage_started_at, outage_ended_at,
+    recovery_mode, reason, created_by
+  )
+  VALUES (
+    p_tenant_id, p_router_id, p_outage_started_at, p_outage_ended_at,
+    p_recovery_mode, trim(p_reason), p_created_by
+  )
+  RETURNING id INTO v_batch_id;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items)
+  LOOP
+    v_payment_id := (v_item->>'paymentId')::uuid;
+    v_connected_seconds := (v_item->>'connectedSeconds')::integer;
+    v_restored_seconds := (v_item->>'restoredSeconds')::integer;
+    v_estimated := COALESCE((v_item->>'estimated')::boolean, false);
+
+    IF v_connected_seconds < 0 OR v_restored_seconds < 1 THEN
+      RAISE EXCEPTION 'Invalid hotspot recovery duration';
+    END IF;
+
+    SELECT * INTO v_payment
+    FROM public.payments
+    WHERE id = v_payment_id
+      AND tenant_id = p_tenant_id
+      AND status = 'success'
+      AND provider = 'daraja'
+      AND package_id IS NOT NULL
+      AND expires_at IS NOT NULL
+      AND (
+        router_id IS NULL
+        OR router_id = p_router_id
+        -- Bought on one router but used on the one that went down.
+        OR EXISTS (
+          SELECT 1 FROM public.hotspot_payment_sessions AS session
+          WHERE session.payment_id = v_payment_id
+            AND session.router_id = p_router_id
+            AND session.tenant_id = p_tenant_id
+        )
+      )
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'A selected payment is no longer eligible';
+    END IF;
+
+    IF EXISTS (
+      SELECT 1
+      FROM public.hotspot_recovery_items AS item
+      JOIN public.hotspot_recovery_batches AS batch ON batch.id = item.batch_id
+      WHERE item.payment_id = v_payment_id
+        AND batch.outage_started_at <= p_outage_ended_at
+        AND batch.outage_ended_at >= p_outage_started_at
+    ) THEN
+      RAISE EXCEPTION 'A selected payment has already been recovered for this outage';
+    END IF;
+
+    v_new_expires_at := now() + make_interval(secs => v_restored_seconds);
+
+    UPDATE public.payments
+    SET expires_at = v_new_expires_at
+    WHERE id = v_payment_id AND tenant_id = p_tenant_id;
+
+    -- A Phone + TV purchase shares one expiry, so the TV gets the time back too.
+    IF v_payment.tv_device_id IS NOT NULL THEN
+      UPDATE public.tv_devices
+      SET status = 'active',
+          expires_at = greatest(coalesce(tv_devices.expires_at, v_new_expires_at), v_new_expires_at),
+          updated_at = now()
+      WHERE id = v_payment.tv_device_id
+        AND tenant_id = p_tenant_id
+        AND status <> 'blocked';
+    END IF;
+
+    INSERT INTO public.hotspot_recovery_items (
+      batch_id, tenant_id, payment_id, connected_seconds, restored_seconds,
+      estimated, previous_expires_at, new_expires_at
+    )
+    VALUES (
+      v_batch_id, p_tenant_id, v_payment_id, v_connected_seconds, v_restored_seconds,
+      v_estimated, v_payment.expires_at, v_new_expires_at
+    );
+
+    batch_id := v_batch_id;
+    payment_id := v_payment_id;
+    expires_at := v_new_expires_at;
+    RETURN NEXT;
+    v_count := v_count + 1;
+  END LOOP;
+
+  IF v_count <> jsonb_array_length(p_items) THEN
+    RAISE EXCEPTION 'Not all selected payments were recovered';
+  END IF;
+END;
+$$;
+-- END MIGRATION: supabase/migrations/20261229000000_outage_recovery_fixes.sql
+
+-- BEGIN MIGRATION: drizzle/migrations/0007_mood_boost_user_ids_unbound.sql
+ALTER TABLE public.mood_boost_topics
+  DROP CONSTRAINT IF EXISTS mood_boost_topics_created_by_fkey,
+  DROP CONSTRAINT IF EXISTS mood_boost_topics_reviewed_by_fkey;
+
+ALTER TABLE public.mood_boost_content
+  DROP CONSTRAINT IF EXISTS mood_boost_content_created_by_fkey,
+  DROP CONSTRAINT IF EXISTS mood_boost_content_reviewed_by_fkey;
+
+ALTER TABLE public.mood_boost_feedback
+  DROP CONSTRAINT IF EXISTS mood_boost_feedback_user_id_fkey;
+
+ALTER TABLE public.mood_boost_history
+  DROP CONSTRAINT IF EXISTS mood_boost_history_user_id_fkey;
+
+ALTER TABLE public.mood_boost_user_preferences
+  DROP CONSTRAINT IF EXISTS mood_boost_user_preferences_user_id_fkey;
+-- END MIGRATION: drizzle/migrations/0007_mood_boost_user_ids_unbound.sql
+
+-- BEGIN MIGRATION: drizzle/migrations/0017_unbound_application_actor_ids.sql
+ALTER TABLE public.tenant_operating_costs
+  DROP CONSTRAINT IF EXISTS tenant_operating_costs_created_by_fkey;
+
+ALTER TABLE public.tenant_api_keys
+  DROP CONSTRAINT IF EXISTS tenant_api_keys_created_by_fkey;
+
+ALTER TABLE public.tenant_integrations
+  DROP CONSTRAINT IF EXISTS tenant_integrations_created_by_fkey;
+
+ALTER TABLE public.tenant_automation_rules
+  DROP CONSTRAINT IF EXISTS tenant_automation_rules_created_by_fkey;
+
+ALTER TABLE public.tenant_marketplace_listings
+  DROP CONSTRAINT IF EXISTS tenant_marketplace_listings_created_by_fkey;
+
+ALTER TABLE public.tenant_marketplace_requests
+  DROP CONSTRAINT IF EXISTS tenant_marketplace_requests_created_by_fkey;
+
+ALTER TABLE public.staff_internet_grants
+  DROP CONSTRAINT IF EXISTS staff_internet_grants_staff_user_id_fkey,
+  DROP CONSTRAINT IF EXISTS staff_internet_grants_granted_by_fkey;
+-- END MIGRATION: drizzle/migrations/0017_unbound_application_actor_ids.sql
+
+-- BEGIN MIGRATION: drizzle/migrations/0018_portal_status_otp_challenges.sql
+CREATE TABLE IF NOT EXISTS public.portal_status_otp_challenges (
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  phone text NOT NULL CHECK (phone ~ '^254[17][0-9]{8}$'),
+  code_hash text NOT NULL,
+  attempts smallint NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, phone)
+);
+GRANT ALL ON public.portal_status_otp_challenges TO service_role;
+ALTER TABLE public.portal_status_otp_challenges ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS portal_status_otp_challenges_expiry_idx
+  ON public.portal_status_otp_challenges (expires_at);
+-- END MIGRATION: drizzle/migrations/0018_portal_status_otp_challenges.sql
+
+-- BEGIN MIGRATION: drizzle/migrations/0019_restrict_portal_status_otp_access.sql
+REVOKE ALL ON public.portal_status_otp_challenges FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.portal_status_otp_challenges TO service_role;
+ALTER TABLE public.portal_status_otp_challenges ENABLE ROW LEVEL SECURITY;
+-- END MIGRATION: drizzle/migrations/0019_restrict_portal_status_otp_access.sql
 
 -- End of generated migration script.
