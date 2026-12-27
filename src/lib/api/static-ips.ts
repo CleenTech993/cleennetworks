@@ -1,46 +1,51 @@
-import type { StaticIpAssignment, StaticIpCustomer } from "@cleennetworks/api-contracts/static-ips";
+import {
+  parseStaticIpAssignment,
+  type StaticIpAssignment,
+  type StaticIpCustomer,
+} from "@cleennetworks/api-contracts/static-ips";
 import { supabase } from "@/integrations/supabase/client";
 
-function apiBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
-  if (import.meta.env.DEV) return "http://localhost:8787";
-  throw new Error("VITE_API_BASE_URL is required to connect to the backend API.");
+// Signed-in console users go straight to Supabase, where row-level security limits them to their own
+// tenant. The API Worker in apps/api is only needed for outside clients that use API keys.
+const CUSTOMER_FIELDS = "id,full_name,phone,pppoe_username,status,static_ip";
+
+export async function listStaticIpCustomers(): Promise<StaticIpCustomer[]> {
+  const { data, error } = await supabase
+    .from("customers")
+    .select(CUSTOMER_FIELDS)
+    .eq("customer_type", "pppoe")
+    .order("full_name");
+  if (error) throw new Error(error.message);
+  return data as StaticIpCustomer[];
 }
 
-async function request<T extends object>(path: string, init?: RequestInit): Promise<T> {
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  if (!data.session?.access_token)
-    throw new Error("Your session has expired. Please sign in again.");
-
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${data.session.access_token}`,
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...init?.headers,
-    },
-  });
-  const payload = (await response.json()) as T | { error?: string };
-  if (!response.ok) {
-    const message = "error" in payload && payload.error ? payload.error : response.statusText;
-    throw new Error(message || `Backend request failed (${response.status}).`);
-  }
-  return payload as T;
-}
-
-export function listStaticIpCustomers(): Promise<StaticIpCustomer[]> {
-  return request("/v1/tenant/static-ips");
-}
-
-export function saveStaticIpAssignment(
+export async function saveStaticIpAssignment(
   customerId: string,
   assignment: StaticIpAssignment,
 ): Promise<StaticIpCustomer> {
-  return request(`/v1/tenant/static-ips/${encodeURIComponent(customerId)}`, {
-    method: "PUT",
-    body: JSON.stringify(assignment),
-  });
+  const valid = parseStaticIpAssignment(assignment);
+  if (!valid) throw new Error("Provide a valid IPv4 address or remove it.");
+
+  if (valid.staticIp) {
+    const { data: conflicts, error } = await supabase
+      .from("customers")
+      .select("id")
+      .eq("customer_type", "pppoe")
+      .eq("static_ip", valid.staticIp)
+      .neq("id", customerId)
+      .limit(1);
+    if (error) throw new Error(error.message);
+    if (conflicts.length) throw new Error("That IP address is already assigned.");
+  }
+
+  const { data, error } = await supabase
+    .from("customers")
+    .update({ static_ip: valid.staticIp })
+    .eq("id", customerId)
+    .eq("customer_type", "pppoe")
+    .select(CUSTOMER_FIELDS)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("PPPoE customer not found, or you don't have permission to edit it.");
+  return data as StaticIpCustomer;
 }
