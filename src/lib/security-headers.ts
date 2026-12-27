@@ -3,6 +3,8 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "SAMEORIGIN",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  // Only directives that cannot block scripts, images, payments or the hotspot login redirect.
+  "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
 };
 
 export function withSecurityHeaders(response: Response, requestUrl: string): Response {
