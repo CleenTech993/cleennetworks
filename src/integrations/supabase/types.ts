@@ -796,6 +796,7 @@ export type Database = {
           estimated: boolean
           id: string
           new_expires_at: string
+          notified_at: string | null
           payment_id: string
           previous_expires_at: string
           restored_seconds: number
@@ -809,6 +810,7 @@ export type Database = {
           estimated?: boolean
           id?: string
           new_expires_at: string
+          notified_at?: string | null
           payment_id: string
           previous_expires_at: string
           restored_seconds: number
@@ -821,6 +823,7 @@ export type Database = {
           estimated?: boolean
           id?: string
           new_expires_at?: string
+          notified_at?: string | null
           payment_id?: string
           previous_expires_at?: string
           restored_seconds?: number

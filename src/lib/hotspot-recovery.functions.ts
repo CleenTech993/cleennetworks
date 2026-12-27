@@ -3,7 +3,8 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireSupabaseAal2 } from "@/lib/require-aal2";
 import { isHotspotPackageKind } from "@/lib/devices";
-import { packageDurationSeconds, recoveryAllowance } from "@/lib/hotspot-recovery";
+import { packageDurationSeconds, recoveryAllowance, recoveryMessage } from "@/lib/hotspot-recovery";
+import { sendSms, smsConfigured } from "@/lib/sms.server";
 
 const RecoveryFieldsSchema = z.object({
   tenantId: z.string().uuid(),
@@ -261,4 +262,83 @@ export const applyHotspotOutageRecovery = createServerFn({ method: "POST" })
     if (!recovered?.length || recovered.length !== selected.length)
       throw new Error("The recovery did not include every selected session.");
     return { batchId: recovered[0]!.batch_id, recoveredCount: recovered.length };
+  });
+
+const SMS_PER_REQUEST = 50;
+const NotifyInputSchema = z.object({ tenantId: z.string().uuid(), batchId: z.string().uuid() });
+
+/**
+ * Texts the customers of one recovery who have not been told yet, a limited number per request so
+ * it finishes within the server's time limit. Phone numbers never leave the server.
+ */
+export const notifyRecoveredCustomers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAal2])
+  .validator((input: z.input<typeof NotifyInputSchema>) => NotifyInputSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { tenantId } = await tenantAccess(context.userId, data.tenantId);
+    if (!(await smsConfigured(tenantId)))
+      throw new Error("SMS is not set up yet. Add your Africa's Talking details in Settings.");
+
+    const [{ data: tenant, error: tenantError }, { data: items, error: itemsError }] =
+      await Promise.all([
+        supabaseAdmin.from("tenants").select("name").eq("id", tenantId).single(),
+        supabaseAdmin
+          .from("hotspot_recovery_items")
+          .select("id,payment_id,new_expires_at")
+          .eq("tenant_id", tenantId)
+          .eq("batch_id", data.batchId)
+          .is("notified_at", null)
+          .gt("new_expires_at", new Date().toISOString())
+          .limit(500),
+      ]);
+    if (tenantError || itemsError) {
+      console.error("Could not load customers to notify", { tenantError, itemsError });
+      throw new Error("Could not load the customers to notify.");
+    }
+    const pending = (items ?? []).slice(0, SMS_PER_REQUEST);
+    if (!pending.length) return { sent: 0, failed: 0, remaining: 0 };
+
+    const { data: payments, error: paymentsError } = await supabaseAdmin
+      .from("payments")
+      .select("id,phone")
+      .eq("tenant_id", tenantId)
+      .in(
+        "id",
+        pending.map((item) => item.payment_id),
+      );
+    if (paymentsError) {
+      console.error("Could not load phone numbers to notify", paymentsError);
+      throw new Error("Could not load the customers to notify.");
+    }
+    const phoneByPayment = new Map((payments ?? []).map((row) => [row.id, row.phone]));
+
+    async function notify(item: (typeof pending)[number]): Promise<boolean> {
+      const phone = phoneByPayment.get(item.payment_id);
+      if (!phone) return false;
+      // Claim first, so two clicks can't text the same customer twice.
+      const { data: claimed, error: claimError } = await supabaseAdmin
+        .from("hotspot_recovery_items")
+        .update({ notified_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .is("notified_at", null)
+        .select("id")
+        .maybeSingle();
+      if (claimError || !claimed) return false;
+      const secondsLeft = (Date.parse(item.new_expires_at) - Date.now()) / 1000;
+      const result = await sendSms(tenantId, [phone], recoveryMessage(tenant!.name, secondsLeft));
+      if (result.ok) return true;
+      console.warn("Recovery SMS was not accepted", result.error);
+      await supabaseAdmin
+        .from("hotspot_recovery_items")
+        .update({ notified_at: null })
+        .eq("id", item.id);
+      return false;
+    }
+
+    let sent = 0;
+    for (let index = 0; index < pending.length; index += 5) {
+      const results = await Promise.all(pending.slice(index, index + 5).map(notify));
+      sent += results.filter(Boolean).length;
+    }
+    return { sent, failed: pending.length - sent, remaining: (items?.length ?? 0) - sent };
   });

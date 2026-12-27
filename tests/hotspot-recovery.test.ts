@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { packageDurationSeconds, recoveryAllowance } from "../src/lib/hotspot-recovery";
+import {
+  formatDuration,
+  packageDurationSeconds,
+  recoveryAllowance,
+  recoveryMessage,
+} from "../src/lib/hotspot-recovery";
 
 describe("hotspot outage recovery allowance", () => {
   it("calculates supported package durations", () => {
@@ -29,5 +34,20 @@ describe("hotspot outage recovery allowance", () => {
       eligible: false,
       restoredSeconds: 1799,
     });
+  });
+});
+
+describe("outage recovery customer message", () => {
+  it("formats durations the way a customer reads them", () => {
+    expect(formatDuration(45 * 60)).toBe("45 min");
+    expect(formatDuration(3 * 3600 + 20 * 60)).toBe("3 hr 20 min");
+    expect(formatDuration(2 * 86400 + 4 * 3600)).toBe("2 days 4 hr");
+  });
+
+  it("names the provider and time left, and fits in two SMS", () => {
+    const message = recoveryMessage("Acme Wi-Fi", 7200);
+    expect(message).toContain("Acme Wi-Fi:");
+    expect(message).toContain("2 hr left");
+    expect(message.length).toBeLessThanOrEqual(320);
   });
 });

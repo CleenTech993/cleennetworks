@@ -20,3 +20,19 @@ export function recoveryAllowance(
     restoredSeconds,
   };
 }
+
+/** "45 min", "3 hr 20 min", "2 days 4 hr". */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} hr ${minutes % 60} min` : `${hours} hr`;
+  const days = Math.floor(hours / 24);
+  const label = `${days} ${days === 1 ? "day" : "days"}`;
+  return hours % 24 ? `${label} ${hours % 24} hr` : label;
+}
+
+/** The SMS an affected customer receives. Kept within one or two SMS segments. */
+export function recoveryMessage(provider: string, secondsLeft: number): string {
+  return `${provider}: sorry for the internet outage. We've given you back your time: ${formatDuration(secondsLeft)} left. Reconnect to the Wi-Fi; if asked, enter the M-Pesa code from your payment SMS.`;
+}
