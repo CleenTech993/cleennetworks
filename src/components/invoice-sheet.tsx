@@ -99,7 +99,14 @@ export function InvoiceSheet(p: InvoiceSheetProps) {
         <tbody>
           {p.lines.map((line) => (
             <tr key={line.label}>
-              <td>{line.label}</td>
+              <td>
+                {line.label}
+                {line.sales && line.rate && (
+                  <span style={{ display: "block", color: "#667085", fontSize: 11 }}>
+                    {line.sales} × {line.rate} = {line.amount}
+                  </span>
+                )}
+              </td>
               <td>{line.sales ?? "—"}</td>
               <td>{line.rate ?? "—"}</td>
               <td>{line.amount}</td>

@@ -1,3 +1,4 @@
+import { CommissionRatesCard } from "@/components/commission-rates-card";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -129,6 +130,7 @@ function PlatformPayments() {
         title="Platform payments"
         description="Receive platform commission by direct C2B or an M-Pesa STK prompt, and match payments to invoices."
       />
+      <CommissionRatesCard />
       <section className="max-w-2xl rounded-xl border bg-card p-5">
         <h2 className="font-semibold">Commission receiving account</h2>
         <p className="mt-1 text-sm text-muted-foreground">

@@ -368,56 +368,21 @@ function TenantBilling() {
                         <dt className="text-muted-foreground">Successful customer payments</dt>
                         <dd className="font-medium">{formatAmount(invoice.gross_amount)}</dd>
                       </div>
-                      {invoice.hotspot_gross_amount != null &&
-                        invoice.pppoe_gross_amount != null &&
-                        invoice.hotspot_commission_amount != null &&
-                        invoice.pppoe_commission_amount != null && (
-                          <>
-                            <div>
-                              <dt className="text-muted-foreground">
-                                Hotspot / voucher / phone + TV income (
-                                {invoice.hotspot_commission_rate_pct ?? 2}% commission)
-                              </dt>
-                              <dd className="font-medium">
-                                {formatAmount(invoice.hotspot_gross_amount)} ·{" "}
-                                {formatAmount(invoice.hotspot_commission_amount)} due
-                              </dd>
-                            </div>
-                            <div>
-                              <dt className="text-muted-foreground">
-                                PPPoE income ({invoice.pppoe_commission_rate_pct ?? 1}% commission)
-                              </dt>
-                              <dd className="font-medium">
-                                {formatAmount(invoice.pppoe_gross_amount)} ·{" "}
-                                {formatAmount(invoice.pppoe_commission_amount)} due
-                              </dd>
-                            </div>
-                          </>
-                        )}
-                      {invoice.hotspot_commission_amount != null &&
-                        invoice.pppoe_commission_amount != null &&
-                        Number(invoice.commission_amount) !==
-                          Number(invoice.hotspot_commission_amount) +
-                            Number(invoice.pppoe_commission_amount) && (
-                          <div>
-                            <dt className="text-muted-foreground">
-                              Whole-shilling M-Pesa adjustment
-                            </dt>
-                            <dd className="font-medium">
-                              {formatAmount(
-                                Number(invoice.commission_amount) -
-                                  Number(invoice.hotspot_commission_amount) -
-                                  Number(invoice.pppoe_commission_amount),
-                              )}
-                            </dd>
-                          </div>
-                        )}
+                      <div className="rounded-xl bg-muted/50 p-4 sm:col-span-2">
+                        <dt className="font-medium">How your commission is calculated</dt>
+                        {sheetProps(invoice).lines.map((line) => (
+                          <dd key={line.label} className="mt-2">
+                            <span className="block text-muted-foreground">{line.label}</span>
+                            <span className="font-medium tabular-nums">
+                              {line.sales && line.rate
+                                ? `${line.sales} × ${line.rate} = ${line.amount}`
+                                : line.amount}
+                            </span>
+                          </dd>
+                        ))}
+                      </div>
                       <div>
-                        <dt className="text-muted-foreground">
-                          Total commission due
-                          {invoice.commission_rate_pct != null &&
-                            ` (${invoice.commission_rate_pct}%)`}
-                        </dt>
+                        <dt className="text-muted-foreground">Total commission due</dt>
                         <dd className="text-lg font-semibold">
                           {formatAmount(invoice.commission_amount)}
                         </dd>

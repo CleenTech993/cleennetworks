@@ -1835,15 +1835,21 @@ export type Database = {
       platform_billing_config: {
         Row: {
           commission_tracking_starts_at: string
+          hotspot_commission_pct: number
+          pppoe_commission_pct: number
           id: number
         }
         ComputedFields: never
         Insert: {
           commission_tracking_starts_at?: string
+          hotspot_commission_pct?: number
+          pppoe_commission_pct?: number
           id?: number
         }
         Update: {
           commission_tracking_starts_at?: string
+          hotspot_commission_pct?: number
+          pppoe_commission_pct?: number
           id?: number
         }
         Relationships: []

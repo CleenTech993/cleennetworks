@@ -204,7 +204,7 @@ function Tenants() {
     <div className="space-y-6">
       <PageHeader
         title="Tenant ISP & Quota Governance"
-        description="Manage ISP organizations and tenant lifecycles. Platform commission is fixed at 2% for hotspot, voucher and phone + TV income and 1% for PPPoE income."
+        description="Manage ISP organizations and tenant lifecycles. Commission rates are set on the Payments page."
         action={
           <Dialog
             open={openCreate}
@@ -253,7 +253,7 @@ function Tenants() {
                 <div className="rounded-lg border bg-muted/40 p-3 text-sm">
                   <p className="font-medium">Platform commission</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Fixed at 2% of hotspot, voucher and phone + TV income and 1% of PPPoE income.
+                    Uses the commission rates set on the Payments page.
                   </p>
                 </div>
               </div>
@@ -383,7 +383,7 @@ function Tenants() {
                     </td>
                     <td className="px-4 py-3 text-center">
                       <Badge variant="outline" className="font-mono text-xs">
-                        Hotspot 2% · PPPoE 1%
+                        Platform rates
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-xs font-medium">

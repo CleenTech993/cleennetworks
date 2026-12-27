@@ -1,3 +1,4 @@
+import { getCommissionRates } from "@/lib/commission-rates.functions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -77,14 +78,15 @@ function Overview() {
       const packagesById = new Map((packagesRes.data ?? []).map((pkg) => [pkg.id, pkg]));
       const sessions = sessionsRes.data ?? [];
 
+      const rates = await getCommissionRates().catch(() => ({ hotspot: 2, pppoe: 1 }));
       const estimatedCommission = (payment: (typeof payments)[number]) => {
         const pkg = payment.package_id ? packagesById.get(payment.package_id) : undefined;
         if (!pkg || pkg.tenant_id !== payment.tenant_id) return 0;
         const rate =
           pkg.kind === "pppoe"
-            ? 0.01
+            ? rates.pppoe / 100
             : ["hotspot", "voucher", "hotspot_tv"].includes(pkg.kind)
-              ? 0.02
+              ? rates.hotspot / 100
               : 0;
         return Number(payment.amount) * rate;
       };
@@ -326,7 +328,7 @@ function Overview() {
           icon={TrendingUp}
           label="Estimated Platform Commission"
           value={data ? `KES ${Math.round(data.totalCommission).toLocaleString()}` : "—"}
-          hint="2% hotspot / voucher / phone + TV, 1% PPPoE; unclassified payments excluded"
+          hint="At the current commission rates; unclassified payments excluded"
         />
         <StatCard
           icon={Building2}
@@ -444,8 +446,8 @@ function Overview() {
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Gross payment volume compared with commission estimated at the fixed 2% / 1% service
-              rates. Unclassified payments are excluded from commission.
+              Gross payment volume compared with commission estimated at the current rates.
+              Unclassified payments are excluded from commission.
             </p>
           </div>
 
@@ -758,7 +760,7 @@ function Overview() {
                     <div className="font-mono font-medium text-emerald-600 dark:text-emerald-400">
                       KES {Math.round(t.commission).toLocaleString()}
                     </div>
-                    <div className="text-[10px] text-muted-foreground">Hotspot 2% · PPPoE 1%</div>
+                    <div className="text-[10px] text-muted-foreground">At current rates</div>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <Link to="/super-admin/tenants">

@@ -33,6 +33,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { DashboardShell, type NavItem } from "@/components/dashboard-shell";
+import { UnpaidInvoiceAlert } from "@/components/unpaid-invoice-alert";
 import { TenantWhatsAppSupport } from "@/components/tenant-whatsapp-support";
 import { requireConsole } from "@/lib/auth-guard";
 import { canAccessPage } from "@/lib/permissions";
@@ -217,6 +218,9 @@ function TenantLayout() {
               : "These are fictional sample records. Changes stay in your workspace; no live router, customer, or payment integration is set up."}
           </p>
         </div>
+      )}
+      {tenantId && canAccessPage(roles, "/tenant/billing") && (
+        <UnpaidInvoiceAlert tenantId={tenantId} />
       )}
       <Outlet />
     </DashboardShell>
