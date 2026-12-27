@@ -95,7 +95,17 @@ export const Route = createFileRoute("/api/public/mpesa/platform-c2b/$token")({
             { status: 503 },
           );
         }
-        if (!config || config.shortcode !== shortcode) {
+        let known = config?.shortcode === shortcode;
+        if (config && !known) {
+          // Till payments can be reported under the store number.
+          const { loadPlatformServiceSecrets } =
+            await import("@/lib/platform-service-secrets.server");
+          const secrets = await loadPlatformServiceSecrets();
+          known =
+            secrets.PLATFORM_MPESA_MERCHANT_TYPE === "buygoods" &&
+            secrets.PLATFORM_MPESA_BUSINESS_SHORTCODE?.trim() === shortcode;
+        }
+        if (!config || !known) {
           return Response.json({ ResultCode: 1, ResultDesc: "Invalid callback" }, { status: 404 });
         }
 

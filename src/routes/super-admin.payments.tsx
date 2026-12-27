@@ -207,13 +207,13 @@ function PlatformPayments() {
               <>
                 <div>
                   <Label htmlFor="platform-business-shortcode">
-                    Lipa na M-Pesa Online shortcode
+                    Store number (Lipa na M-Pesa shortcode)
                   </Label>
                   <Input
                     id="platform-business-shortcode"
                     value={businessShortcode}
                     onChange={(event) => setBusinessShortcode(event.target.value)}
-                    placeholder="STK shortcode from Daraja"
+                    placeholder="Store / head office number, not the Till"
                     className="mt-1"
                   />
                 </div>

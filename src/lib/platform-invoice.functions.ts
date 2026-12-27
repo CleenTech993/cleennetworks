@@ -326,7 +326,16 @@ export const registerPlatformC2bCallbacks = createServerFn({ method: "POST" })
       if (saveTokenError) throw saveTokenError;
     }
 
-    await registerPlatformDarajaC2bUrl({ shortcode, validationUrl, confirmationUrl });
+    // A Buy Goods Till is registered under its store number, not the Till itself.
+    const storeNumber = secrets.PLATFORM_MPESA_BUSINESS_SHORTCODE?.trim();
+    const registerShortcode =
+      secrets.PLATFORM_MPESA_MERCHANT_TYPE === "buygoods" && storeNumber ? storeNumber : shortcode;
+
+    await registerPlatformDarajaC2bUrl({
+      shortcode: registerShortcode,
+      validationUrl,
+      confirmationUrl,
+    });
 
     const registeredAt = new Date().toISOString();
     const { error: saveUrlsError } = await supabaseAdmin
