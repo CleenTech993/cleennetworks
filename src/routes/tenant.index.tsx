@@ -293,7 +293,7 @@ function Overview() {
       )}
 
       {/* Quick Launchpad for ISP Admins */}
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
         <Link
           to="/tenant/noc"
           className="rounded-xl border bg-card p-4 hover:border-primary/50 hover:bg-muted/30 transition-all flex items-center justify-between group"
@@ -400,7 +400,7 @@ function Overview() {
               </p>
             </div>
           </div>
-          <div className="min-w-0 sm:text-right">
+          <div className="min-w-0 sm:ml-auto sm:text-right">
             <p className="font-display text-xl font-semibold tabular-nums">
               {data?.latestPayment
                 ? `KES ${Number(data.latestPayment.amount).toLocaleString()}`
@@ -458,26 +458,23 @@ function Overview() {
                         <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="hsl(var(--border))"
-                    />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                     <XAxis
                       dataKey="date"
+                      tickFormatter={(d: string) => d.slice(0, 5)}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     />
                     <YAxis
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        borderColor: "hsl(var(--border))",
+                        backgroundColor: "var(--card)",
+                        borderColor: "var(--border)",
                         borderRadius: "8px",
                         fontSize: "12px",
                       }}
