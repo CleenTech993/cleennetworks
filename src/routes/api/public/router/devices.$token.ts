@@ -5,6 +5,7 @@ import { authenticateRouter } from "@/lib/router-auth.server";
 import { computeConnectedClientsCount } from "@/lib/router-chain";
 import { deviceLimitOf, isHotspotPackageKind, parseDeviceReport } from "@/lib/devices";
 import { expiryFrom } from "@/lib/duration";
+import { logHotspotSessions } from "@/lib/session-log.server";
 
 // Device report pushed by the router every minute (see buildDeviceAgentLines).
 // Body: records "mac|ip|hostname|user|authorized|tether" separated by ";".
@@ -101,7 +102,7 @@ export const Route = createFileRoute("/api/public/router/devices/$token")({
           ? ((
               await supabaseAdmin
                 .from("packages")
-                .select("id,device_limit,duration_value,duration_unit,kind")
+                .select("id,name,device_limit,duration_value,duration_unit,kind")
                 .eq("tenant_id", tenantId)
                 .in("id", pkgIds)
             ).data ?? [])
@@ -296,6 +297,25 @@ export const Route = createFileRoute("/api/public/router/devices/$token")({
           if (sampleCleanupError)
             console.warn("Could not prune old hotspot session samples", sampleCleanupError);
         }
+
+        await logHotspotSessions(tenantId, router.id, records, async (record) => {
+          const voucher = record.user ? voucherByCode.get(record.user) : undefined;
+          const receipt = record.user ? paymentByReceipt.get(record.user) : undefined;
+          const paymentId = receipt?.id ?? voucher?.payment_id;
+          const packageId = receipt?.package_id ?? voucher?.package_id;
+          const payment = paymentId
+            ? await supabaseAdmin
+                .from("payments")
+                .select("phone")
+                .eq("tenant_id", tenantId)
+                .eq("id", paymentId)
+                .maybeSingle()
+            : null;
+          return {
+            phone: payment?.data?.phone ?? null,
+            package_name: (packageId ? pkgById.get(packageId)?.name : null) ?? null,
+          };
+        });
 
         // Which devices are "registered": pinned to a voucher, or a paid smart TV.
         const [{ data: byMac }, { data: tvs }] = await Promise.all([

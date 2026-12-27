@@ -3423,6 +3423,8 @@ export type Database = {
           id: string
           ip_address: string | null
           mac_address: string | null
+          package_name: string | null
+          phone: string | null
           router_id: string | null
           started_at: string
           status: string
@@ -3437,6 +3439,8 @@ export type Database = {
           id?: string
           ip_address?: string | null
           mac_address?: string | null
+          package_name?: string | null
+          phone?: string | null
           router_id?: string | null
           started_at?: string
           status?: string
@@ -3450,6 +3454,8 @@ export type Database = {
           id?: string
           ip_address?: string | null
           mac_address?: string | null
+          package_name?: string | null
+          phone?: string | null
           router_id?: string | null
           started_at?: string
           status?: string

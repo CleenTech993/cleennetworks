@@ -12,10 +12,23 @@ function Sessions() {
     queryFn: async () => {
       const { data } = await supabase
         .from("sessions")
-        .select("id,mac_address,ip_address,status,started_at,ended_at,bytes_in,bytes_out")
+        .select(
+          "id,router_id,mac_address,ip_address,status,started_at,ended_at,bytes_in,bytes_out,phone,package_name",
+        )
         .order("started_at", { ascending: false })
         .limit(200);
-      return data ?? [];
+      // A router with no devices left sends no report, so confirm "active" against the last sighting.
+      const { data: seen } = await supabase
+        .from("router_devices")
+        .select("router_id,mac")
+        .eq("authorized", true)
+        .gt("last_seen_at", new Date(Date.now() - 3 * 60_000).toISOString());
+      const live = new Set((seen ?? []).map((d) => `${d.router_id}|${d.mac}`));
+      return (data ?? []).map((s) =>
+        s.status === "active" && !live.has(`${s.router_id}|${s.mac_address}`)
+          ? { ...s, status: "ended" }
+          : s,
+      );
     },
   });
 
@@ -37,6 +50,8 @@ function Sessions() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
+                <th className="px-4 py-2">Customer</th>
+                <th className="px-4 py-2">Package</th>
                 <th className="px-4 py-2">MAC</th>
                 <th className="px-4 py-2">IP</th>
                 <th className="px-4 py-2">Status</th>
@@ -48,6 +63,8 @@ function Sessions() {
             <tbody>
               {data.map((s) => (
                 <tr key={s.id} className="border-t">
+                  <td className="px-4 py-2">{s.phone ?? "—"}</td>
+                  <td className="px-4 py-2">{s.package_name ?? "—"}</td>
                   <td className="px-4 py-2 font-mono text-xs">{s.mac_address ?? "—"}</td>
                   <td className="px-4 py-2 font-mono text-xs">{s.ip_address ?? "—"}</td>
                   <td className="px-4 py-2">
@@ -60,8 +77,8 @@ function Sessions() {
                   <td className="px-4 py-2 text-muted-foreground">
                     {formatTenantDate(s.started_at)}
                   </td>
-                  <td className="px-4 py-2">{fmtMB(s.bytes_in)}</td>
                   <td className="px-4 py-2">{fmtMB(s.bytes_out)}</td>
+                  <td className="px-4 py-2">{fmtMB(s.bytes_in)}</td>
                 </tr>
               ))}
             </tbody>
