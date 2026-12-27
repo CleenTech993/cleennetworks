@@ -4,7 +4,7 @@ import { appHost } from "@/lib/app-host.server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
-import { pendingPromptBlock } from "@/lib/stk-retry.server";
+import { pendingPromptBlock, supersedeEarlierPrompts } from "@/lib/stk-retry.server";
 import { isValidKenyanMobile } from "@/lib/phone";
 import { normalizePhone } from "@/lib/mpesa.server";
 import { readPppoePortalSession } from "@/lib/pppoe-portal.server";
@@ -269,6 +269,7 @@ export const Route = createFileRoute("/api/public/pppoe-portal/$slug/checkout")(
           console.error("Could not save PPPoE portal STK reference", updateError);
           return Response.json({ paymentId: payment.id, message: "M-Pesa prompt sent." });
         }
+        await supersedeEarlierPrompts(tenant.id, phone, payment.id);
         return Response.json({
           paymentId: payment.id,
           message: "Check your phone for the M-Pesa prompt.",

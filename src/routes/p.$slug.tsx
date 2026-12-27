@@ -60,6 +60,7 @@ import {
   resolveThemeId,
   type PortalThemeDef,
 } from "@/lib/portal-themes";
+import { STK_RETRY_WAIT_MS } from "@/lib/stk-result";
 
 export const Route = createFileRoute("/p/$slug")({
   head: () => ({
@@ -862,7 +863,7 @@ function PaymentWaiting({
   const [failureReason, setFailureReason] = useState<string | null>(null);
   const [canResend, setCanResend] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setCanResend(true), 60_000);
+    const timer = window.setTimeout(() => setCanResend(true), STK_RETRY_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, []);
   const [accessCode, setAccessCode] = useState<string | null>(null);
@@ -892,6 +893,7 @@ function PaymentWaiting({
     let active = true;
     let timer: number | undefined;
     let controller: AbortController | undefined;
+    const startedAt = Date.now();
     const poll = async () => {
       controller = new AbortController();
       try {
@@ -948,7 +950,9 @@ function PaymentWaiting({
         if (!active) return;
         console.warn("Payment status check failed; it will be retried.", error);
       }
-      if (active) timer = window.setTimeout(() => void poll(), 3000);
+      // Check often while the prompt is fresh, then ease off to spare the server.
+      const delay = Date.now() - startedAt < 60_000 ? 3000 : 10_000;
+      if (active) timer = window.setTimeout(() => void poll(), delay);
     };
     void poll();
     return () => {

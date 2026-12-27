@@ -5,7 +5,7 @@ import { appHost } from "@/lib/app-host.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizePhone } from "@/lib/mpesa.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
-import { pendingPromptBlock } from "@/lib/stk-retry.server";
+import { pendingPromptBlock, supersedeEarlierPrompts } from "@/lib/stk-retry.server";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit.server";
 import { isRandomizedMac, normalizeMac } from "@/lib/tv";
 import {
@@ -250,6 +250,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/tv")({
               { status: 503 },
             );
           }
+          await supersedeEarlierPrompts(tenant.id, phone, pay.id);
           return Response.json({
             paymentId: pay.id,
             checkoutRequestId: started.checkoutRequestId,

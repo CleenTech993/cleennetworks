@@ -1,3 +1,6 @@
+/** Time a new prompt is held back, so a double tap does not send two. */
+export const STK_RETRY_WAIT_MS = 30_000;
+
 // Daraja result codes that are final: the customer can never complete that prompt.
 // Anything else (for example 1037, "customer could not be reached") may be a network delay, so the
 // payment is given more time before it is treated as failed.

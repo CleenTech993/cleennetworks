@@ -9,7 +9,7 @@ import {
   tenantServiceRestrictionMessage,
 } from "@/lib/platform-billing.server";
 import { startDarajaStkPush } from "@/lib/daraja.server";
-import { pendingPromptBlock } from "@/lib/stk-retry.server";
+import { pendingPromptBlock, supersedeEarlierPrompts } from "@/lib/stk-retry.server";
 import { isValidKenyanMobile } from "@/lib/phone";
 import { portalMaintenanceBlock } from "@/lib/maintenance.server";
 import { normalizeMac } from "@/lib/tv";
@@ -380,6 +380,8 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
               { status: 503 },
             );
           }
+
+          await supersedeEarlierPrompts(tenant.id, phone, pay.id);
 
           return Response.json({
             paymentId: pay.id,

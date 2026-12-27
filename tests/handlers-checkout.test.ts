@@ -270,7 +270,7 @@ describe("checkout", () => {
     expect(h.db.rows("payments")[0].status).toBe("failed");
   });
 
-  it("does not send a second prompt within a minute", async () => {
+  it("does not send a second prompt within 30 seconds", async () => {
     const darajaSpy = daraja();
     const ip = freshIp();
     await checkout({ packageId: PKG, phone: "0712345678" }, ip);
@@ -282,16 +282,32 @@ describe("checkout", () => {
     expect(h.db.rows("payments")).toHaveLength(1);
   });
 
-  it("sends a new prompt after a minute while the first is still unanswered", async () => {
+  it("replaces an unanswered prompt after 30 seconds, checking it once", async () => {
     const darajaSpy = daraja();
     const ip = freshIp();
     await checkout({ packageId: PKG, phone: "0712345678" }, ip);
-    advance(61_000);
+    advance(31_000);
+    darajaMock.query.mockClear();
     const second = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
 
     expect(second.status).toBe(200);
     expect(darajaSpy).toHaveBeenCalledTimes(2);
-    expect(h.db.rows("payments").map((row) => row.status)).toEqual(["pending", "pending"]);
+    expect(darajaMock.query).toHaveBeenCalledTimes(1);
+    const [first, latest] = h.db.rows("payments");
+    expect([first.status, latest.status]).toEqual(["failed", "pending"]);
+    expect(first.raw_callback).toEqual({ source: "superseded", replacedBy: latest.id });
+  });
+
+  it("keeps the earlier prompt pending when M-Pesa refuses the new one", async () => {
+    const darajaSpy = daraja();
+    const ip = freshIp();
+    await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+    advance(31_000);
+    darajaSpy.mockRejectedValueOnce(new Error("busy"));
+    const second = await checkout({ packageId: PKG, phone: "0712345678" }, ip);
+
+    expect(second.status).toBe(502);
+    expect(h.db.rows("payments").map((row) => row.status)).toEqual(["pending", "failed"]);
   });
 
   it("does not charge again when the earlier prompt was paid", async () => {

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
   Clock3,
@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { STK_RETRY_WAIT_MS } from "@/lib/stk-result";
 
 export const Route = createFileRoute("/pppoe/$slug")({
   head: () => ({
@@ -114,6 +115,13 @@ function PppoePortalPage() {
     amount: number;
   } | null>(null);
   const [paymentPhone, setPaymentPhone] = useState("");
+  const [canResend, setCanResend] = useState(false);
+  useEffect(() => {
+    setCanResend(false);
+    if (!lastPaymentId) return;
+    const timer = window.setTimeout(() => setCanResend(true), STK_RETRY_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastPaymentId]);
 
   const accountQuery = useQuery({
     queryKey: ["pppoe-portal-account", slug],
@@ -370,7 +378,9 @@ function PppoePortalPage() {
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {pendingStatus
-                ? "Complete the prompt on your registered phone. This page will refresh when payment is confirmed."
+                ? canResend
+                  ? "No prompt on your phone? Choose your plan again to send a new one. If you already got an M-Pesa message, don't pay again."
+                  : "Complete the prompt on your registered phone. This page will refresh when payment is confirmed."
                 : payment?.status === "success"
                   ? "Your broadband plan has been renewed. Your router will apply the updated service shortly."
                   : payment?.status === "failed"
@@ -416,7 +426,7 @@ function PppoePortalPage() {
                       {outstanding && (
                         <Button
                           style={{ backgroundColor: brandColor }}
-                          disabled={checkout.isPending || pendingStatus}
+                          disabled={checkout.isPending || (pendingStatus && !canResend)}
                           onClick={() =>
                             choosePackage(invoice.package_id, invoice.package_name, invoice.amount)
                           }
@@ -470,7 +480,7 @@ function PppoePortalPage() {
                     style={{ backgroundColor: brandColor }}
                     disabled={
                       checkout.isPending ||
-                      pendingStatus ||
+                      (pendingStatus && !canResend) ||
                       Boolean(outstandingInvoice && outstandingInvoice.package_id !== pkg.id)
                     }
                     onClick={() =>
