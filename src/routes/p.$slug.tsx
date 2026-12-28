@@ -635,6 +635,9 @@ function BuyFlow({
           routerId:
             routerParams(window.location.search, sessionStore(), slug).routerId ?? undefined,
           ...(omadaContext ? { omadaContext } : {}),
+          ...(new URLSearchParams(window.location.search).get("unifi")
+            ? { unifiMac: new URLSearchParams(window.location.search).get("mac") ?? undefined }
+            : {}),
         }),
       });
       const json = await res.json();

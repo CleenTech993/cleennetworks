@@ -4,6 +4,7 @@ import { queryDarajaStkPush } from "@/lib/daraja.server";
 import { isFinalStkFailure, stkFailureReason } from "@/lib/stk-result";
 import { markPaymentFailed, settlePayment } from "@/lib/payment-settle.server";
 import { rateLimit } from "@/lib/rate-limit.server";
+import { authorizeUnifiGuest } from "@/lib/unifi.server";
 import { processOmadaAuthorization } from "@/lib/omada-authorization.server";
 import { isHotspotPackageKind } from "@/lib/devices";
 import { getTenantManualPaymentDetails } from "@/lib/daraja.server";
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
         const { data: pay, error: paymentError } = await supabaseAdmin
           .from("payments")
           .select(
-            "id,status,provider,checkout_request_id,customer_id,package_id,phone,amount,tv_device_id,expires_at,created_at,mpesa_receipt,voucher_code,manual_mpesa_receipt,manual_verification_status,manual_verification_error,raw_callback",
+            "id,status,provider,checkout_request_id,customer_id,package_id,phone,amount,tv_device_id,expires_at,created_at,mpesa_receipt,voucher_code,bound_mac,router_id,manual_mpesa_receipt,manual_verification_status,manual_verification_error,raw_callback",
           )
           .eq("id", id)
           .eq("tenant_id", tenant.id)
@@ -84,7 +85,8 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
                     console.error("Could not check the Omada payment context", omadaJobError);
                     throw new Error("Could not determine the payment access method.");
                   }
-                  needsHotspotReceipt = isHotspotPackageKind(pkg.kind) && !omadaJob;
+                  needsHotspotReceipt =
+                    isHotspotPackageKind(pkg.kind) && !omadaJob && !pay.bound_mac;
                 }
                 if (needsHotspotReceipt) {
                   confirmedAwaitingReceipt = true;
@@ -169,6 +171,16 @@ export const Route = createFileRoute("/api/public/portal/$slug/payment-status")(
               { error: "Could not check device authorization." },
               { status: 500 },
             );
+          }
+        }
+
+        // UniFi: open the device once its payment has settled. The next poll retries a failure.
+        if (currentStatus === "success" && pay.bound_mac && pay.router_id) {
+          try {
+            await authorizeUnifiGuest(pay.router_id, pay.bound_mac);
+          } catch (error) {
+            console.error("Could not authorize the UniFi guest", error);
+            return Response.json({ error: "Could not connect your device yet." }, { status: 502 });
           }
         }
 

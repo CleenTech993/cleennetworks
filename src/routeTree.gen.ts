@@ -85,6 +85,7 @@ import { Route as ApiPublicPortalImageRouteImport } from './routes/api/public/po
 import { Route as ApiPublicShopImageRouteImport } from './routes/api/public/shop-image'
 import { Route as ApiTenantApiKeysRouteImport } from './routes/api/tenant/api-keys'
 import { Route as ApiTenantNetworkDoctorRouteImport } from './routes/api/tenant/network-doctor'
+import { Route as GuestSSiteRouteImport } from './routes/guest.s.$site'
 import { Route as TenantRoutersIdRouteImport } from './routes/tenant.routers.$id'
 import { Route as ApiPublicCustomerMessagesRouteImport } from './routes/api/public/customer/messages'
 import { Route as ApiPublicPortalSlugRouteImport } from './routes/api/public/portal.$slug'
@@ -507,6 +508,11 @@ const ApiTenantNetworkDoctorRoute = ApiTenantNetworkDoctorRouteImport.update({
   path: '/api/tenant/network-doctor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuestSSiteRoute = GuestSSiteRouteImport.update({
+  id: '/guest/s/$site',
+  path: '/guest/s/$site',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TenantRoutersIdRoute = TenantRoutersIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -820,6 +826,7 @@ export interface FileRoutesByFullPath {
   '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
+  '/guest/s/$site': typeof GuestSSiteRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
   '/api/public/customer/messages': typeof ApiPublicCustomerMessagesRoute
   '/api/public/portal/$slug': typeof ApiPublicPortalSlugRouteWithChildren
@@ -935,6 +942,7 @@ export interface FileRoutesByTo {
   '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
+  '/guest/s/$site': typeof GuestSSiteRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
   '/api/public/customer/messages': typeof ApiPublicCustomerMessagesRoute
   '/api/public/portal/$slug': typeof ApiPublicPortalSlugRouteWithChildren
@@ -1054,6 +1062,7 @@ export interface FileRoutesById {
   '/api/public/shop-image': typeof ApiPublicShopImageRoute
   '/api/tenant/api-keys': typeof ApiTenantApiKeysRoute
   '/api/tenant/network-doctor': typeof ApiTenantNetworkDoctorRoute
+  '/guest/s/$site': typeof GuestSSiteRoute
   '/tenant/routers/$id': typeof TenantRoutersIdRoute
   '/api/public/customer/messages': typeof ApiPublicCustomerMessagesRoute
   '/api/public/portal/$slug': typeof ApiPublicPortalSlugRouteWithChildren
@@ -1174,6 +1183,7 @@ export interface FileRouteTypes {
     | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
+    | '/guest/s/$site'
     | '/tenant/routers/$id'
     | '/api/public/customer/messages'
     | '/api/public/portal/$slug'
@@ -1289,6 +1299,7 @@ export interface FileRouteTypes {
     | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
+    | '/guest/s/$site'
     | '/tenant/routers/$id'
     | '/api/public/customer/messages'
     | '/api/public/portal/$slug'
@@ -1407,6 +1418,7 @@ export interface FileRouteTypes {
     | '/api/public/shop-image'
     | '/api/tenant/api-keys'
     | '/api/tenant/network-doctor'
+    | '/guest/s/$site'
     | '/tenant/routers/$id'
     | '/api/public/customer/messages'
     | '/api/public/portal/$slug'
@@ -1478,6 +1490,7 @@ export interface RootRouteChildren {
   ApiPublicShopImageRoute: typeof ApiPublicShopImageRoute
   ApiTenantApiKeysRoute: typeof ApiTenantApiKeysRoute
   ApiTenantNetworkDoctorRoute: typeof ApiTenantNetworkDoctorRoute
+  GuestSSiteRoute: typeof GuestSSiteRoute
   ApiPublicCustomerMessagesRoute: typeof ApiPublicCustomerMessagesRoute
   ApiPublicPortalSlugRoute: typeof ApiPublicPortalSlugRouteWithChildren
   ApiPublicRouterSupportSessionsSessionIdRoute: typeof ApiPublicRouterSupportSessionsSessionIdRoute
@@ -2043,6 +2056,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTenantNetworkDoctorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guest/s/$site': {
+      id: '/guest/s/$site'
+      path: '/guest/s/$site'
+      fullPath: '/guest/s/$site'
+      preLoaderRoute: typeof GuestSSiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tenant/routers/$id': {
       id: '/tenant/routers/$id'
       path: '/$id'
@@ -2546,6 +2566,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicShopImageRoute: ApiPublicShopImageRoute,
   ApiTenantApiKeysRoute: ApiTenantApiKeysRoute,
   ApiTenantNetworkDoctorRoute: ApiTenantNetworkDoctorRoute,
+  GuestSSiteRoute: GuestSSiteRoute,
   ApiPublicCustomerMessagesRoute: ApiPublicCustomerMessagesRoute,
   ApiPublicPortalSlugRoute: ApiPublicPortalSlugRouteWithChildren,
   ApiPublicRouterSupportSessionsSessionIdRoute:

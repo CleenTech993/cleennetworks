@@ -59,6 +59,7 @@ const Schema = z.object({
   tvMac: z.string().min(11).max(40).optional(),
   routerId: z.string().uuid().optional(),
   omadaContext: OmadaContextSchema.optional(),
+  unifiMac: z.string().min(11).max(40).optional(),
 });
 const STK_PENDING_TIMEOUT_MS = 10 * 60_000;
 const BAD_MAC =
@@ -268,6 +269,10 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
             }
           }
 
+          // UniFi access is granted to one device, so remember which one is paying.
+          const unifiMac =
+            selectedRouterVendor === "ubiquiti" ? normalizeMac(parsed.data.unifiMac ?? "") : null;
+
           const { data: pay, error: payErr } = await supabaseAdmin
             .from("payments")
             .insert({
@@ -280,6 +285,7 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
               amount,
               status: "pending",
               provider: "daraja",
+              ...(unifiMac ? { bound_mac: unifiMac } : {}),
               ...(tvDeviceId ? { tv_device_id: tvDeviceId } : {}),
             })
             .select("id,created_at,status,package_id")
