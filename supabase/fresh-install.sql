@@ -10845,4 +10845,35 @@ GRANT ALL ON public.portal_status_otp_challenges TO service_role;
 ALTER TABLE public.portal_status_otp_challenges ENABLE ROW LEVEL SECURITY;
 -- END MIGRATION: drizzle/migrations/0019_restrict_portal_status_otp_access.sql
 
+-- BEGIN MIGRATION: supabase/migrations/20261230000000_unifi_integrations.sql
+CREATE TABLE IF NOT EXISTS public.unifi_integrations (
+  router_id uuid PRIMARY KEY REFERENCES public.routers(id) ON DELETE CASCADE,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  console_id text NOT NULL,
+  site_id text NOT NULL,
+  api_key_ciphertext text NOT NULL,
+  device_macs text[] NOT NULL DEFAULT '{}',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.unifi_integrations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.unifi_integrations FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.unifi_integrations TO service_role;
+-- END MIGRATION: supabase/migrations/20261230000000_unifi_integrations.sql
+
+-- BEGIN MIGRATION: supabase/migrations/20261231000000_push_subscriptions.sql
+-- Phones and laptops that asked for pop-up alerts. Service-role access only.
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  endpoint text PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_tenant_idx ON public.push_subscriptions (tenant_id);
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.push_subscriptions FROM anon, authenticated;
+GRANT ALL ON public.push_subscriptions TO service_role;
+-- END MIGRATION: supabase/migrations/20261231000000_push_subscriptions.sql
+
 -- End of generated migration script.
