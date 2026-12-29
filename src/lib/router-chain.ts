@@ -410,3 +410,20 @@ export function buildChainAgentLines(
     ...buildSchedulerLines("netgrid-chain", "1m", "netgrid-chain"),
   ];
 }
+
+/**
+ * Computers and phones can announce themselves to neighbour discovery too. Only add a neighbour
+ * automatically when something shows it is network equipment.
+ */
+export function isNetworkEquipment(input: Parameters<typeof inferChainNodeType>[0]): boolean {
+  const text = `${input.identity ?? ""} ${input.platform ?? ""} ${input.board ?? ""}`.toLowerCase();
+  if (/windows|desktop-|laptop|macbook|imac|ubuntu|linux|android|iphone/.test(text)) return false;
+  const { vendor, nodeRole } = inferChainNodeType(input);
+  return (
+    vendor !== "generic" ||
+    nodeRole === "access_point" ||
+    /\b(router|gateway|switch|edgerouter|ccr|rb\d{3,4})\b|cisco|tenda|d-link|netgear|mercusys|huawei|zte/.test(
+      text,
+    )
+  );
+}

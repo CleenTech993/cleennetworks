@@ -97,7 +97,7 @@ function Overview() {
         0,
       );
 
-      const onlineRouters = routers.filter(isRouterLive).length;
+      const onlineRouters = routers.filter((r) => isRouterLive(r)).length;
       const offlineRouters = routers.length - onlineRouters;
       const degradedRouters = routers.filter(
         (router) => isRouterLive(router) && (router.cpu_load ?? router.cpu_usage ?? 0) >= 75,

@@ -108,7 +108,7 @@ function Overview() {
 
       const allPayments = payments.data ?? [];
       const revenue = allPayments.reduce((s, p) => s + Number(p.amount), 0);
-      const online = (routers.data ?? []).filter(isRouterLive).length;
+      const online = (routers.data ?? []).filter((r) => isRouterLive(r)).length;
       const allCust = customers.data ?? [];
       const clientCounts = countOnlineClients({
         routers: routers.data ?? [],

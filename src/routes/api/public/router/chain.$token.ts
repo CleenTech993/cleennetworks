@@ -7,6 +7,7 @@ import { authenticateRouter, isMissingSchema } from "@/lib/router-auth.server";
 import {
   buildChainNodeName,
   inferChainNodeType,
+  isNetworkEquipment,
   parseChainReport,
   wouldCreateChainCycle,
 } from "@/lib/router-chain";
@@ -161,6 +162,11 @@ export const Route = createFileRoute("/api/public/router/chain/$token")({
           }
 
           if (!autoDiscoveryEnabled) continue;
+          // A laptop plugged into the LAN is a customer device, not a router.
+          if (
+            !isNetworkEquipment({ identity: nb.identity, platform: nb.platform, board: nb.board })
+          )
+            continue;
 
           // Brand-new MAC address detected on the chain: automatically register it!
           const { nodeRole, vendor } = inferChainNodeType({

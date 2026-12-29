@@ -44,7 +44,7 @@ function Hotspot() {
         now,
       }).onlineHotspot;
       const liveRouterIds = new Set(
-        (routers.data ?? []).filter(isRouterLive).map((router) => router.id),
+        (routers.data ?? []).filter((r) => isRouterLive(r)).map((router) => router.id),
       );
       const onlineDevices = (devices.data ?? []).filter((device) =>
         liveRouterIds.has(device.router_id),
