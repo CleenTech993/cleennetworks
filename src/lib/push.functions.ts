@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { sendPush } from "@/lib/push.server";
 import { requireSupabaseAal2 } from "@/lib/require-aal2";
 
 // Only real browser push services, so the server can't be made to call arbitrary addresses.
@@ -42,4 +43,7 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       auth: data.auth,
     });
     if (error) throw new Error("Could not turn on notifications.");
+
+    const failure = await sendPush(data, "Notifications are working on this device.", "test");
+    if (failure) throw new Error(`Saved, but the test alert failed: ${failure}`);
   });
