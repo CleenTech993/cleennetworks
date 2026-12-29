@@ -446,7 +446,7 @@ export function RouterAlertsNotification({
         </div>
 
         <div className="border-t p-2 bg-muted/20 text-center">
-          {!isSuperAdmin && tenantId && <PushToggle tenantId={tenantId} />}
+          {!isSuperAdmin && <PushToggle />}
           <Link
             to={isSuperAdmin ? "/super-admin/noc" : "/tenant/routers"}
             onClick={() => setOpen(false)}

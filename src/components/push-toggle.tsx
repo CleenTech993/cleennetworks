@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
 import { getPushPublicKey, savePushSubscription } from "@/lib/push.functions";
 
-export function PushToggle({ tenantId }: { tenantId: string }) {
+export function PushToggle() {
+  const { tenantId } = useAuth();
   const [busy, setBusy] = useState(false);
+
+  if (!tenantId) return null;
 
   async function enable() {
     setBusy(true);
@@ -24,7 +28,7 @@ export function PushToggle({ tenantId }: { tenantId: string }) {
       const { keys } = sub.toJSON();
       await savePushSubscription({
         data: {
-          tenantId,
+          tenantId: tenantId as string,
           endpoint: sub.endpoint,
           p256dh: keys?.["p256dh"] ?? "",
           auth: keys?.["auth"] ?? "",
