@@ -13,3 +13,6 @@ binding = "ASSETS"
 
 [observability]
 enabled = true
+
+[previews.vars]
+APP_CANONICAL_HOST = "cleennetworks-preview.ochiengclinton993.workers.dev"
