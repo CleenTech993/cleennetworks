@@ -69,6 +69,53 @@ export function parseSmsResponse(json: unknown): SmsResult {
   return { ok: false, error: String(reason).slice(0, 200) };
 }
 
+/** Mobile Sasa takes one number per request: POST https://api.mobilesasa.com/v1/send/message. */
+export async function sendMobilesasa(
+  token: string,
+  senderId: string,
+  numbers: string[],
+  message: string,
+): Promise<SmsResult> {
+  const sendOne = async (phone: string): Promise<SmsResult> => {
+    try {
+      const res = await fetch("https://api.mobilesasa.com/v1/send/message", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          senderID: senderId,
+          phone: phone.replace(/^\+/, ""),
+          message: message.slice(0, MAX_LEN),
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        status?: boolean;
+        message?: string;
+      } | null;
+      if (res.ok && body?.status === true) return { ok: true };
+      return {
+        ok: false,
+        error: String(body?.message ?? `SMS provider returned ${res.status}`).slice(0, 200),
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message.slice(0, 200) : "SMS request failed",
+      };
+    }
+  };
+
+  const results: SmsResult[] = [];
+  for (let i = 0; i < numbers.length; i += 10)
+    results.push(...(await Promise.all(numbers.slice(i, i + 10).map(sendOne))));
+  // Matches the other provider: sent if at least one recipient was accepted.
+  return results.find((r) => r.ok) ?? results[0];
+}
+
 export async function sendSms(
   tenantId: string,
   numbers: string[],
@@ -82,6 +129,10 @@ export async function sendSms(
 
   const to = [...new Set(numbers.map(toE164).filter((n): n is string => !!n))];
   if (to.length === 0) return { ok: false, error: "No valid phone numbers" };
+
+  // The provider is chosen by the saved username, so no extra setting is needed.
+  if (username.trim().toLowerCase() === "mobilesasa")
+    return sendMobilesasa(apiKey, secrets.AT_SENDER_ID || "MOBILESASA", to, message);
 
   const req = buildSmsRequest(
     {

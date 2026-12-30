@@ -297,8 +297,25 @@ export function TenantServiceCredentials() {
             </Badge>
           </div>
           <div className="space-y-3">
-            {field("smsUsername", "Username", "Africa's Talking username")}
-            {field("smsApiKey", "API key", "Enter to replace the saved key", true)}
+            <label className="block space-y-1 text-sm font-medium">
+              Provider
+              <select
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                value={form.smsUsername === "mobilesasa" ? "mobilesasa" : "africastalking"}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    smsUsername: e.target.value === "mobilesasa" ? "mobilesasa" : "",
+                  })
+                }
+              >
+                <option value="africastalking">Africa’s Talking</option>
+                <option value="mobilesasa">Mobilesasa</option>
+              </select>
+            </label>
+            {form.smsUsername !== "mobilesasa" &&
+              field("smsUsername", "Username", "Africa's Talking username")}
+            {field("smsApiKey", "API key or token", "Enter to replace the saved key", true)}
             {field("smsSenderId", "Sender ID (optional)", "Approved sender ID")}
           </div>
         </div>
