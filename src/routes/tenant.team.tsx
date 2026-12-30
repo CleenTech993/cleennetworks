@@ -86,7 +86,7 @@ function TeamPage() {
     <div>
       <PageHeader
         title="Team"
-        description="Add your technicians and staff. They sign in with the email and password you set, then set up their authenticator app."
+        description="Add your technicians and staff. Share their temporary password; they change it at first sign-in."
         action={
           data?.ok ? (
             <Button onClick={() => setAdding(true)}>
@@ -231,7 +231,7 @@ function AddMemberDialog({
   const [phone, setPhone] = useState("");
   const [roles, setRoles] = useState<TeamRole[]>(["technician"]);
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState(false);
+  const [created, setCreated] = useState("");
 
   function reset() {
     setFirstName("");
@@ -239,7 +239,7 @@ function AddMemberDialog({
     setEmail("");
     setPhone("");
     setRoles(["technician"]);
-    setCreated(false);
+    setCreated("");
   }
   function close() {
     reset();
@@ -255,7 +255,7 @@ function AddMemberDialog({
         return;
       }
       onAdded();
-      setCreated(true);
+      setCreated(res.temporaryPassword);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not add member");
     } finally {
@@ -264,18 +264,37 @@ function AddMemberDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !created && close()}>
       <DialogContent>
         {created ? (
           <>
             <DialogHeader>
               <DialogTitle>Member added</DialogTitle>
               <DialogDescription>
-                Sign-in details and a temporary password were sent to the team member’s email. They
-                must set a new password the first time they sign in.
+                Share these sign-in details with them privately. The password is shown only now, and
+                they must set a new one the first time they sign in.
               </DialogDescription>
             </DialogHeader>
+            <dl className="space-y-2 rounded-lg border p-3 text-sm">
+              <dt className="text-muted-foreground">Email</dt>
+              <dd className="break-all font-mono">{email}</dd>
+              <dt className="text-muted-foreground">Temporary password</dt>
+              <dd className="break-all font-mono">{created}</dd>
+            </dl>
             <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(
+                      `Sign in: ${window.location.origin}/login\nEmail: ${email}\nTemporary password: ${created}`,
+                    )
+                    .then(() => toast.success("Sign-in details copied"))
+                    .catch(() => toast.error("Could not copy. Select the text instead."))
+                }
+              >
+                Copy details
+              </Button>
               <Button onClick={close}>Done</Button>
             </DialogFooter>
           </>
@@ -284,8 +303,8 @@ function AddMemberDialog({
             <DialogHeader>
               <DialogTitle>Add team member</DialogTitle>
               <DialogDescription>
-                Enter their details and privileges. We’ll email their sign-in and temporary
-                password.
+                Enter their details and privileges. A temporary password is generated for you to
+                share.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
@@ -370,7 +389,7 @@ function AddMemberDialog({
                   roles.length === 0
                 }
               >
-                {busy ? "Creating account…" : "Create account & email login"}
+                {busy ? "Creating account…" : "Create account"}
               </Button>
             </DialogFooter>
           </>

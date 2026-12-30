@@ -4,7 +4,7 @@ import { requireSupabaseAal2 } from "@/lib/require-aal2";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isStrongPassword } from "@/lib/password-policy";
-import { generateTemporaryPassword, sendTeamCredentialsEmail } from "@/lib/team-invite.server";
+import { generateTemporaryPassword } from "@/lib/team-invite.server";
 
 // Tenant admins manage their own team here; super admins no longer have to approve
 // every technician. Roles a tenant admin may hand out are limited to tenant-level ones
@@ -114,7 +114,7 @@ const AddSchema = z.object({
 export const addTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAal2])
   .validator((input: unknown) => AddSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: true } | Fail> => {
+  .handler(async ({ data, context }): Promise<{ ok: true; temporaryPassword: string } | Fail> => {
     const input = AddSchema.parse(data);
     const tenantId = await adminTenantOf(context.userId);
     if (!tenantId) return NOT_ADMIN;
@@ -160,7 +160,7 @@ export const addTeamMember = createServerFn({ method: "POST" })
       const { error } = await supabaseAdmin.auth.admin.deleteUser(res.user.id);
       if (error) console.error("Could not roll back incomplete team account", error);
       console.error(reason);
-      return { ok: false, error: "Could not finish creating the team account. Please try again." };
+      return { ok: false, error: reason };
     };
 
     const { error: pErr } = await supabaseAdmin.from("profiles").upsert(
@@ -186,20 +186,8 @@ export const addTeamMember = createServerFn({ method: "POST" })
     );
     if (rErr) return rollback(`Could not assign team roles: ${rErr.message}`);
 
-    try {
-      await sendTeamCredentialsEmail({
-        recipient: input.email,
-        firstName: input.firstName,
-        email: input.email,
-        temporaryPassword,
-      });
-    } catch (error) {
-      return rollback(
-        `Could not send team credentials to ${input.email}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-
-    return { ok: true };
+    // Shown once to the admin, who passes it on. It must be changed at first sign-in.
+    return { ok: true, temporaryPassword };
   });
 
 const TemporaryPasswordSchema = z.object({
