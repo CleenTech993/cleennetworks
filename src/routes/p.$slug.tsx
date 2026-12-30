@@ -1695,21 +1695,14 @@ function ReconnectFlow({ slug, primary }: { slug: string; primary: string }) {
   );
 }
 
-interface StatusResp {
-  active: { expires_at: string } | null;
-}
-
 function StatusFlow({ slug, primary }: { slug: string; primary: string }) {
   const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [data, setData] = useState<StatusResp | null>(null);
 
-  async function requestCode() {
+  async function sendCode() {
     if (!phone) return;
     setBusy(true);
-    setData(null);
     try {
       const res = await fetch(`/api/public/portal/${slug}/status`, {
         method: "POST",
@@ -1718,27 +1711,7 @@ function StatusFlow({ slug, primary }: { slug: string; primary: string }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed");
-      setCodeSent(true);
-      toast.success("If this number is registered, a verification code was sent.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function check() {
-    if (!phone || !code) return;
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/public/portal/${slug}/status`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "verify", phone, code }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Failed");
-      setData(json);
+      setSent(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -1749,7 +1722,7 @@ function StatusFlow({ slug, primary }: { slug: string; primary: string }) {
   return (
     <div className="space-y-3">
       <div>
-        <Label htmlFor="sphone">Phone number</Label>
+        <Label htmlFor="sphone">Phone number you paid with</Label>
         <Input
           id="sphone"
           inputMode="tel"
@@ -1757,9 +1730,7 @@ function StatusFlow({ slug, primary }: { slug: string; primary: string }) {
           value={phone}
           onChange={(e) => {
             setPhone(e.target.value);
-            setCode("");
-            setCodeSent(false);
-            setData(null);
+            setSent(false);
           }}
           className="mt-1"
         />
@@ -1768,52 +1739,14 @@ function StatusFlow({ slug, primary }: { slug: string; primary: string }) {
         className="pt-btn w-full"
         style={{ backgroundColor: primary }}
         disabled={busy || !phone}
-        onClick={requestCode}
+        onClick={sendCode}
       >
-        {busy ? "Sending…" : "Send verification code"}
+        {busy ? "Sending…" : "Send my access code"}
       </Button>
-
-      {codeSent && (
-        <>
-          <p className="text-xs text-muted-foreground">
-            If this number is registered, a code has been sent by SMS.
-          </p>
-          <div>
-            <Label htmlFor="status-code">Verification code</Label>
-            <Input
-              id="status-code"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="6-digit code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              className="mt-1"
-            />
-          </div>
-          <Button
-            className="pt-btn w-full"
-            style={{ backgroundColor: primary }}
-            disabled={busy || code.length !== 6}
-            onClick={check}
-          >
-            {busy ? "Checking…" : "Verify and check status"}
-          </Button>
-        </>
-      )}
-
-      {data && (
-        <div className="mt-2 pt-surface rounded-xl border bg-card p-4">
-          {data.active ? (
-            <div>
-              <p className="font-medium">Active package</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Expires {new Date(data.active.expires_at).toLocaleString()}
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No active package on this number.</p>
-          )}
-        </div>
+      {sent && (
+        <p className="text-sm text-muted-foreground" role="status">
+          If this number has an active plan, we’ve texted its code. Enter it under Reconnect.
+        </p>
       )}
     </div>
   );
