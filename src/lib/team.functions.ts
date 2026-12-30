@@ -209,11 +209,10 @@ export const changeTemporaryPassword = createServerFn({ method: "POST" })
       return { ok: false, error: "This account does not require a temporary password change." };
     }
 
-    const appMetadata = { ...result.user.app_metadata };
-    delete appMetadata["must_change_password"];
+    // Supabase merges app_metadata, so leaving the key out keeps it. It has to be overwritten.
     const { error } = await supabaseAdmin.auth.admin.updateUserById(context.userId, {
       password: data.password,
-      app_metadata: appMetadata,
+      app_metadata: { ...result.user.app_metadata, must_change_password: false },
     });
     if (error) {
       console.error("Could not update temporary password", error);
