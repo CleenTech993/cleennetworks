@@ -776,9 +776,9 @@ function BuyFlow({
                     className="font-mono"
                   />
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Find this in the TV's Settings → Network. The phone and TV share this package's
-                    expiry.
+                    The phone and TV share this package's expiry.
                   </p>
+                  <TvMacHelp />
                 </div>
               )}
               <div className="space-y-2">
@@ -1349,6 +1349,36 @@ interface TvStatus {
   expires_at: string | null;
 }
 
+const TV_MAC_MENUS = [
+  ["Vitron", ["Settings", "Network", "Network Status / About"]],
+  ["Samsung", ["Settings", "General", "Network", "Network Status"]],
+  ["LG", ["Settings", "Network", "Wi-Fi", "Advanced Settings"]],
+  ["Sony / Android TV", ["Settings", "About", "Status"]],
+  ["Hisense", ["Settings", "Network", "Network Information"]],
+  ["TCL / Roku", ["Settings", "Network", "About"]],
+] as const;
+
+function TvMacHelp() {
+  return (
+    <details className="pt-surface mt-2 rounded-xl border bg-card px-4 py-3 text-sm">
+      <summary className="cursor-pointer font-medium">How do I find my TV MAC address?</summary>
+      <p className="mt-2 text-muted-foreground">On your TV, go to:</p>
+      <ul className="mt-1 space-y-1 pl-3">
+        {TV_MAC_MENUS.map(([brand, steps]) => (
+          <li key={brand}>
+            <span className="font-semibold">{brand}:</span>{" "}
+            <span className="text-muted-foreground">{steps.join(" > ")}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Look for <strong>MAC Address</strong> or <strong>Wi-Fi Address</strong> (like
+        AA:BB:CC:DD:EE:FF). Menus can differ slightly between models.
+      </p>
+    </details>
+  );
+}
+
 function TvFlow({
   slug,
   packages,
@@ -1469,8 +1499,7 @@ function TvFlow({
         <Tv className="mt-0.5 h-5 w-5 shrink-0" style={{ color: primary }} />
         <p className="text-sm text-muted-foreground">
           Smart TVs can't open the login page. Enter your TV's Wi-Fi MAC address, pick a plan and
-          pay — the TV is then allowed on the network automatically. Find the address in the TV's
-          Settings &rarr; Network (or About / Status).
+          pay — the TV is then allowed on the network automatically.
         </p>
       </div>
 
@@ -1490,6 +1519,7 @@ function TvFlow({
             }}
             className="mt-1 font-mono"
           />
+          <TvMacHelp />
         </div>
         <div>
           <Label htmlFor="tv-name">TV name (optional)</Label>
