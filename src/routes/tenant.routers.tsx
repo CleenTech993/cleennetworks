@@ -772,6 +772,12 @@ function RoutersPage() {
                   )}
 
                   {r.vendor === "ubiquiti" && <UnifiSetup routerId={r.id} />}
+                  {r.vendor === "ruijie_reyee" && (
+                    <p className="mt-4 rounded-lg border p-3 text-sm">
+                      Ruijie portal server URL (WiFiDog):{" "}
+                      <code className="break-all">{`${window.location.origin}/api/wifidog/${r.id}/`}</code>
+                    </p>
+                  )}
 
                   {!live && parent && r.management_method === "chain_neighbor" && (
                     <p className="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">

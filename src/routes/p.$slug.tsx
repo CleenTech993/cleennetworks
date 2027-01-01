@@ -1,3 +1,4 @@
+import { WifidogContinue } from "@/components/portal/wifidog-continue";
 import { PortalSite, TvPicker } from "@/components/portal/tv-picker";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -497,6 +498,7 @@ function PortalPage() {
                   </select>
                 </label>
               )}
+            <WifidogContinue />
             <PortalSite.Provider value={routerId}>
               <Tabs value={tab} onValueChange={setTab}>
                 <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />

@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import { normalizePhone } from "@/lib/mpesa.server";
 import { queryDarajaStkPush } from "@/lib/daraja.server";
+import { processOmadaAuthorization } from "@/lib/omada-authorization.server";
 import { markPaymentFailed, settlePayment } from "@/lib/payment-settle.server";
 
 type DarajaCallback = {
@@ -137,6 +138,13 @@ async function handleDarajaCallback(tenantId: string, raw: DarajaCallback): Prom
       raw: rawJson,
     });
     if (outcome === "already") return Response.json({ ok: true, note: "Already processing" });
+    // Open an Omada device now, even if the customer has closed the payment page. A failure is
+    // retried by the portal and must not make Safaricom resend a settled payment.
+    try {
+      await processOmadaAuthorization(payment.id, tenantId);
+    } catch (error) {
+      console.error("Omada authorization after callback failed", error);
+    }
   } catch (error) {
     console.error("Daraja callback processing failed", error);
     return Response.json({ ok: false, error: "Processing failed" }, { status: 500 });

@@ -269,9 +269,11 @@ export const Route = createFileRoute("/api/public/portal/$slug/checkout")({
             }
           }
 
-          // UniFi access is granted to one device, so remember which one is paying.
+          // UniFi and Ruijie access is granted to one device, so remember which one is paying.
           const unifiMac =
-            selectedRouterVendor === "ubiquiti" ? normalizeMac(parsed.data.unifiMac ?? "") : null;
+            selectedRouterVendor === "ubiquiti" || selectedRouterVendor === "ruijie_reyee"
+              ? normalizeMac(parsed.data.unifiMac ?? "")
+              : null;
 
           const { data: pay, error: payErr } = await supabaseAdmin
             .from("payments")

@@ -92,6 +92,7 @@ import { Route as ApiPublicPortalSlugRouteImport } from './routes/api/public/por
 import { Route as ApiPublicRouterSupportSessionsSessionIdRouteImport } from './routes/api/public/router-support-sessions.$sessionId'
 import { Route as ApiPublicStatusSlugRouteImport } from './routes/api/public/status.$slug'
 import { Route as ApiTenantDomainsVerifyRouteImport } from './routes/api/tenant/domains/verify'
+import { Route as ApiWifidogRouterIdSplatRouteImport } from './routes/api/wifidog.$routerId.$'
 import { Route as ApiPublicC2bPlatformCheckTokenRouteImport } from './routes/api/public/c2b/platform-check.$token'
 import { Route as ApiPublicC2bPlatformTokenRouteImport } from './routes/api/public/c2b/platform.$token'
 import { Route as ApiPublicMpesaCallbackTenantIdRouteImport } from './routes/api/public/mpesa/callback.$tenantId'
@@ -546,6 +547,11 @@ const ApiTenantDomainsVerifyRoute = ApiTenantDomainsVerifyRouteImport.update({
   path: '/api/tenant/domains/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWifidogRouterIdSplatRoute = ApiWifidogRouterIdSplatRouteImport.update({
+  id: '/api/wifidog/$routerId/$',
+  path: '/api/wifidog/$routerId/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicC2bPlatformCheckTokenRoute =
   ApiPublicC2bPlatformCheckTokenRouteImport.update({
     id: '/api/public/c2b/platform-check/$token',
@@ -839,6 +845,7 @@ export interface FileRoutesByFullPath {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/wifidog/$routerId/$': typeof ApiWifidogRouterIdSplatRoute
   '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
   '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
@@ -956,6 +963,7 @@ export interface FileRoutesByTo {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/wifidog/$routerId/$': typeof ApiWifidogRouterIdSplatRoute
   '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
   '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
@@ -1077,6 +1085,7 @@ export interface FileRoutesById {
   '/api/public/router-support-sessions/$sessionId': typeof ApiPublicRouterSupportSessionsSessionIdRoute
   '/api/public/status/$slug': typeof ApiPublicStatusSlugRoute
   '/api/tenant/domains/verify': typeof ApiTenantDomainsVerifyRoute
+  '/api/wifidog/$routerId/$': typeof ApiWifidogRouterIdSplatRoute
   '/api/public/c2b/platform-check/$token': typeof ApiPublicC2bPlatformCheckTokenRoute
   '/api/public/c2b/platform/$token': typeof ApiPublicC2bPlatformTokenRoute
   '/api/public/mpesa/callback/$tenantId': typeof ApiPublicMpesaCallbackTenantIdRoute
@@ -1199,6 +1208,7 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/wifidog/$routerId/$'
     | '/api/public/c2b/platform-check/$token'
     | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
@@ -1316,6 +1326,7 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/wifidog/$routerId/$'
     | '/api/public/c2b/platform-check/$token'
     | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
@@ -1436,6 +1447,7 @@ export interface FileRouteTypes {
     | '/api/public/router-support-sessions/$sessionId'
     | '/api/public/status/$slug'
     | '/api/tenant/domains/verify'
+    | '/api/wifidog/$routerId/$'
     | '/api/public/c2b/platform-check/$token'
     | '/api/public/c2b/platform/$token'
     | '/api/public/mpesa/callback/$tenantId'
@@ -1508,6 +1520,7 @@ export interface RootRouteChildren {
   ApiPublicRouterSupportSessionsSessionIdRoute: typeof ApiPublicRouterSupportSessionsSessionIdRoute
   ApiPublicStatusSlugRoute: typeof ApiPublicStatusSlugRoute
   ApiTenantDomainsVerifyRoute: typeof ApiTenantDomainsVerifyRoute
+  ApiWifidogRouterIdSplatRoute: typeof ApiWifidogRouterIdSplatRoute
   ApiPublicC2bPlatformCheckTokenRoute: typeof ApiPublicC2bPlatformCheckTokenRoute
   ApiPublicC2bPlatformTokenRoute: typeof ApiPublicC2bPlatformTokenRoute
   ApiPublicMpesaCallbackTenantIdRoute: typeof ApiPublicMpesaCallbackTenantIdRoute
@@ -2117,6 +2130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTenantDomainsVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/wifidog/$routerId/$': {
+      id: '/api/wifidog/$routerId/$'
+      path: '/api/wifidog/$routerId/$'
+      fullPath: '/api/wifidog/$routerId/$'
+      preLoaderRoute: typeof ApiWifidogRouterIdSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/c2b/platform-check/$token': {
       id: '/api/public/c2b/platform-check/$token'
       path: '/api/public/c2b/platform-check/$token'
@@ -2594,6 +2614,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicRouterSupportSessionsSessionIdRoute,
   ApiPublicStatusSlugRoute: ApiPublicStatusSlugRoute,
   ApiTenantDomainsVerifyRoute: ApiTenantDomainsVerifyRoute,
+  ApiWifidogRouterIdSplatRoute: ApiWifidogRouterIdSplatRoute,
   ApiPublicC2bPlatformCheckTokenRoute: ApiPublicC2bPlatformCheckTokenRoute,
   ApiPublicC2bPlatformTokenRoute: ApiPublicC2bPlatformTokenRoute,
   ApiPublicMpesaCallbackTenantIdRoute: ApiPublicMpesaCallbackTenantIdRoute,
