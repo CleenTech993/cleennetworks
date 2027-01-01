@@ -16,6 +16,7 @@ import {
   Pencil,
   Sparkles,
 } from "lucide-react";
+import { SetupGuide } from "@/components/setup-guide";
 import { UnifiSetup } from "@/components/unifi-setup";
 import { PageHeader, EmptyState, StatCard } from "@/components/dashboard-shell";
 import { Button } from "@/components/ui/button";
@@ -771,6 +772,10 @@ function RoutersPage() {
                     <OmadaControllerSetup routerId={r.id} />
                   )}
 
+                  <SetupGuide
+                    vendor={r.vendor}
+                    behindRouter={r.management_method === "chain_neighbor"}
+                  />
                   {r.vendor === "ubiquiti" && <UnifiSetup routerId={r.id} />}
                   {r.vendor === "ruijie_reyee" && (
                     <p className="mt-4 rounded-lg border p-3 text-sm">
