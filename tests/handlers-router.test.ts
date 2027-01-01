@@ -677,7 +677,9 @@ describe("router.rsc provisioning", () => {
     const script = await (await rsc(BOOT1)).text();
 
     expect(script).not.toContain("as-value");
-    expect(script).toContain(":local res [/ping 8.8.8.8 count=1];");
+    // flood-ping reports the round-trip time on RouterOS 6 and 7, which Internet quality needs.
+    expect(script).toContain("/tool flood-ping 8.8.8.8 count=5 do={");
+    expect(script).toContain(':set ngLat $"avg-rtt"');
     expect(script).toContain(":local pr [/ping $ip count=1 interval=300ms]");
     expect(script).toContain(
       ":local volt 0; :do { :set volt [/system health get voltage] } on-error={};",

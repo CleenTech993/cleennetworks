@@ -9,7 +9,11 @@ import { buildDoctorInstallLines } from "@/lib/router-doctor";
 import { buildPppoeSyncLines } from "@/lib/pppoe";
 import { buildTvSyncLines } from "@/lib/tv";
 import { fetchAllPages } from "@/lib/paged-query";
-import { buildHeartbeatLines, buildVoucherSyncLines } from "@/lib/router-agents";
+import {
+  buildHeartbeatLines,
+  buildWanScriptLines,
+  buildVoucherSyncLines,
+} from "@/lib/router-agents";
 import {
   buildBootSyncLines,
   buildHotspotHtmlDirectoryMigrationLines,
@@ -64,7 +68,8 @@ const TEXT_HEADERS = { "content-type": "text/plain; charset=utf-8", "cache-contr
 function hashedResponse(lines: string[], knownHash: string | null): Response {
   const body = lines.join("\n");
   const hash = shortHash(body);
-  if (knownHash && knownHash === hash) return new Response("# unchanged\n", { headers: TEXT_HEADERS });
+  if (knownHash && knownHash === hash)
+    return new Response("# unchanged\n", { headers: TEXT_HEADERS });
   return new Response(`${body}\n:global ngVHash "${hash}"\n`, { headers: TEXT_HEADERS });
 }
 
@@ -90,7 +95,8 @@ async function voucherRefreshResponse(
     console.error("voucher sync: maintenance status could not be read", error);
     return new Response("# voucher sync unavailable\n", { status: 503 });
   }
-  if (blocksAllConnections(maintenance)) return hashedResponse(buildHotspotSuspendLines(), knownHash);
+  if (blocksAllConnections(maintenance))
+    return hashedResponse(buildHotspotSuspendLines(), knownHash);
 
   const allowedStatuses: string[] = maintenance.some((notice) => notice.mode === "block_new")
     ? ["used", "active"]
@@ -240,7 +246,10 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
         if (new URL(request.url).searchParams.get("vouchers") === "1") {
           if (!rateLimit(`voucher-sync:${router.id}`, 20, 60_000)) return tooManyRequests();
           const known = new URL(request.url).searchParams.get("h");
-          return voucherRefreshResponse(router, known && /^[0-9a-f]{16}$/.test(known) ? known : null);
+          return voucherRefreshResponse(
+            router,
+            known && /^[0-9a-f]{16}$/.test(known) ? known : null,
+          );
         }
 
         const now = new Date().toISOString();
@@ -391,6 +400,7 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
           // The old code removed and re-added all of these on every sync, a constant stream of
           // configuration writes that a power cut could interrupt.
           ...buildSchedulerLines("netgrid-sync", "5m", "netgrid-sync"),
+          ...buildWanScriptLines(),
           ...buildSchedulerLines("netgrid-wan", "1m", "netgrid-wan"),
           ...buildHeartbeatLines(`https://${host}/api/public/router/heartbeat/${params.token}`),
           ...buildVoucherSyncLines(

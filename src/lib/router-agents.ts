@@ -34,6 +34,23 @@ const HEARTBEAT_SCRIPT = `
 } on-error={ :log warning "NetGrid: heartbeat failed" }
 `;
 
+// Internet quality. The heartbeat reads these globals, so they are only replaced once all five pings
+// have finished; resetting them first could send a blank sample.
+const WAN_SCRIPT = `
+/tool flood-ping 8.8.8.8 count=5 do={
+  :global ngLat; :global ngLoss;
+  :if ($sent = 5) do={
+    :set ngLoss ((5 - $received) * 20);
+    :if ($received > 0) do={ :set ngLat $"avg-rtt" } else={ :set ngLat "" };
+  }
+}
+:global ngDns; :local ok 0; :do { :resolve google.com; :set ok 1 } on-error={}; :set ngDns $ok
+`;
+
+export function buildWanScriptLines(): string[] {
+  return buildScriptInstallLines("netgrid-wan", WAN_SCRIPT);
+}
+
 const HTTPS_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/api\/public\/router\/[A-Za-z0-9/_?=&-]+$/;
 
 /** Heartbeat script + its 1 minute scheduler; rewritten on the router only when its text changes. */

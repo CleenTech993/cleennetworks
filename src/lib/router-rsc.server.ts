@@ -11,7 +11,7 @@
 //  - Only syntax that exists in both RouterOS 6 and 7 (no ping "as-value", no v7-only commands).
 
 import { buildChainAgentLines } from "./router-chain";
-import { buildHeartbeatLines, buildVoucherSyncLines } from "./router-agents";
+import { buildHeartbeatLines, buildWanScriptLines, buildVoucherSyncLines } from "./router-agents";
 import {
   buildBootSyncLines,
   buildSchedulerLines,
@@ -30,17 +30,6 @@ export type RscInput = {
   loginUrl: string;
   marker: string;
 };
-
-// Plain "$" is correct inside a braced script source.
-const WAN_SCRIPT = `
-:global ngLat; :global ngLoss; :global ngJit; :global ngDns;
-:set ngLat ""; :set ngLoss 100; :set ngJit "";
-:do {
-  :local res [/ping 8.8.8.8 count=1];
-  :if ($res > 0) do={ :set ngLoss 0 };
-} on-error={}
-:set ngDns 0; :do { :resolve google.com; :set ngDns 1 } on-error={}
-`;
 
 const IFACES_SCRIPT = (url: string) => `
 :local d "";
@@ -133,7 +122,7 @@ ${addIfMissing('where comment="netgrid pppoe"', 'chain=srcnat src-address=10.10.
 # --- Scripts and schedulers ---
 # Each is written only when it is missing or its text/interval changed, so running this again (or the
 # sync every 5 minutes) does not rewrite the router's configuration.
-${buildScriptInstallLines("netgrid-wan", WAN_SCRIPT).join("\n")}
+${buildWanScriptLines().join("\n")}
 ${buildScriptInstallLines("netgrid-ifaces", IFACES_SCRIPT(p.interfacesUrl)).join("\n")}
 ${buildScriptInstallLines("netgrid-sync", SYNC_SCRIPT(p.syncUrl)).join("\n")}
 ${buildHeartbeatLines(p.callbackUrl).join("\n")}
