@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -67,7 +67,12 @@ function isIpv4Address(value: string): boolean {
   );
 }
 
-export const Route = createFileRoute("/tenant/routers")({ component: RoutersPage });
+export const Route = createFileRoute("/tenant/routers")({ component: RoutersRoute });
+
+// The details page (tenant.routers.$id) is a child of this route, so it needs somewhere to render.
+function RoutersRoute() {
+  return useChildMatches().length > 0 ? <Outlet /> : <RoutersPage />;
+}
 
 function RoutersPage() {
   const { labels } = useTenantLabels();
