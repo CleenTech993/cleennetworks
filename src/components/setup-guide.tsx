@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 const AP_STEPS = [
   "Set the device to Access Point mode and turn off its DHCP server and its own guest portal.",
   "Give it a fixed address on the MikroTik’s customer network, for example 10.5.50.250 with gateway 10.5.50.1.",
@@ -43,9 +45,9 @@ const NAMES: Record<string, string> = {
   ruijie_reyee: "Ruijie / Reyee",
 };
 
-function Steps({ title, steps }: { title: string; steps: string[] }) {
+function Steps({ title, steps, open }: { title: string; steps: string[]; open?: boolean }) {
   return (
-    <details className="rounded-lg border px-3 py-2">
+    <details open={open} className="rounded-lg border px-3 py-2">
       <summary className="cursor-pointer text-sm font-medium">{title}</summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
         {steps.map((step) => (
@@ -56,13 +58,49 @@ function Steps({ title, steps }: { title: string; steps: string[] }) {
   );
 }
 
-export function SetupGuide({ vendor, behindRouter }: { vendor: string; behindRouter: boolean }) {
+export function DevicePortalUrl({ url }: { url: string | null }) {
+  if (!url) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+      <span className="font-medium">Portal URL</span>
+      <code className="min-w-0 flex-1 break-all text-xs">{url}</code>
+      <button
+        type="button"
+        className="text-sm underline"
+        onClick={() =>
+          navigator.clipboard
+            .writeText(url)
+            .then(() => toast.success("Portal URL copied"))
+            .catch(() => toast.error("Could not copy. Select the address instead."))
+        }
+      >
+        Copy
+      </button>
+    </div>
+  );
+}
+
+export function SetupGuide({
+  vendor,
+  behindRouter,
+  open,
+}: {
+  vendor: string;
+  behindRouter: boolean;
+  open?: boolean;
+}) {
   const own = GUIDES[vendor];
   return (
     <div className="mt-4 space-y-2">
-      {own && !behindRouter && <Steps title={`How to set up ${NAMES[vendor]}`} steps={own} />}
+      {own && !behindRouter && (
+        <Steps open={open} title={`How to set up ${NAMES[vendor]}`} steps={own} />
+      )}
       {vendor !== "mikrotik" && (
-        <Steps title="How to use it as an access point behind a MikroTik" steps={AP_STEPS} />
+        <Steps
+          open={open && behindRouter}
+          title="How to use it as an access point behind a MikroTik"
+          steps={AP_STEPS}
+        />
       )}
     </div>
   );

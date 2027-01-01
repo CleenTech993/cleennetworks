@@ -16,7 +16,7 @@ import {
   Pencil,
   Sparkles,
 } from "lucide-react";
-import { SetupGuide } from "@/components/setup-guide";
+import { DevicePortalUrl, SetupGuide } from "@/components/setup-guide";
 import { UnifiSetup } from "@/components/unifi-setup";
 import { PageHeader, EmptyState, StatCard } from "@/components/dashboard-shell";
 import { Button } from "@/components/ui/button";
@@ -659,7 +659,7 @@ function RoutersPage() {
                           <Activity className="h-3.5 w-3.5" /> View details
                         </Link>
                       </Button>
-                      {r.vendor === "mikrotik" ? (
+                      {r.auto_discovered ? null : r.vendor === "mikrotik" ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -762,9 +762,8 @@ function RoutersPage() {
                         </li>
                       </ol>
                       <p className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs">
-                        <strong>Important:</strong> this URL opens the billing portal, but automatic
-                        Omada authorization after payment or voucher redemption is not yet enabled.
-                        Configure and test the Controller API separately below.
+                        <strong>Important:</strong> for access to open automatically after payment,
+                        also save and test the Controller API.
                       </p>
                     </div>
                   )}
@@ -772,18 +771,28 @@ function RoutersPage() {
                     <OmadaControllerSetup routerId={r.id} />
                   )}
 
-                  <SetupGuide
-                    vendor={r.vendor}
-                    behindRouter={r.management_method === "chain_neighbor"}
-                  />
-                  {r.vendor === "ubiquiti" && <UnifiSetup routerId={r.id} />}
-                  {r.vendor === "ruijie_reyee" && (
-                    <p className="mt-4 rounded-lg border p-3 text-sm">
-                      Ruijie portal server URL (WiFiDog):{" "}
-                      <code className="break-all">{`${window.location.origin}/api/wifidog/${r.id}/`}</code>
-                    </p>
+                  {/* A detected device is only part of the chain; setup help is for added ones. */}
+                  {!r.auto_discovered && (
+                    <>
+                      <DevicePortalUrl
+                        url={
+                          r.management_method === "chain_neighbor"
+                            ? null
+                            : r.vendor === "ruijie_reyee"
+                              ? `${window.location.origin}/api/wifidog/${r.id}/`
+                              : r.vendor === "ubiquiti"
+                                ? window.location.origin
+                                : omadaPortalUrl(r.id)
+                        }
+                      />
+                      <SetupGuide
+                        vendor={r.vendor}
+                        behindRouter={r.management_method === "chain_neighbor"}
+                        open={!live}
+                      />
+                      {r.vendor === "ubiquiti" && <UnifiSetup routerId={r.id} />}
+                    </>
                   )}
-
                   {!live && parent && r.management_method === "chain_neighbor" && (
                     <p className="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
                       {parent.name} can’t reach this device{r.lan_ip ? ` at ${r.lan_ip}` : ""}.
