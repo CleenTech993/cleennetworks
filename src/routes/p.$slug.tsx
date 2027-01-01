@@ -1,6 +1,6 @@
-import { TvPicker } from "@/components/portal/tv-picker";
+import { PortalSite, TvPicker } from "@/components/portal/tv-picker";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -80,6 +80,7 @@ export const Route = createFileRoute("/p/$slug")({
 });
 
 interface PortalData {
+  sites?: { id: string; name: string }[];
   tenant: {
     id: string;
     name: string;
@@ -288,6 +289,7 @@ function PortalPage() {
   }, [slug]);
   const { data, isPending, isError, error, refetch } = useQuery<PortalData>({
     queryKey: ["portal", slug, routerId],
+    placeholderData: keepPreviousData,
     enabled: routerId !== undefined,
     queryFn: async () => {
       const site = routerId ? `?router=${encodeURIComponent(routerId)}` : "";
@@ -319,6 +321,24 @@ function PortalPage() {
     data?.portal?.background_url,
     import.meta.env.VITE_SUPABASE_URL,
   );
+
+  // The plain portal link carries no router: reuse the last site seen in this browser, or the only one.
+  useEffect(() => {
+    const key = `ng_site_${slug}`;
+    try {
+      if (routerId) localStorage.setItem(key, routerId);
+      else if (routerId === null && data?.sites?.length) {
+        const saved = localStorage.getItem(key);
+        const site =
+          data.sites.find((s) => s.id === saved) ??
+          (data.sites.length === 1 ? data.sites[0] : undefined);
+        if (site) setRouterId(site.id);
+      }
+    } catch {
+      // Private browsing can block storage; the customer can still choose a site.
+      if (routerId === null && data?.sites?.length === 1) setRouterId(data.sites[0]!.id);
+    }
+  }, [slug, routerId, data]);
 
   if (routerId === undefined || isPending) {
     return (
@@ -459,45 +479,65 @@ function PortalPage() {
             </div>
           </div>
           <section className="pt-surface rounded-2xl border bg-card p-4 sm:p-5">
-            <Tabs value={tab} onValueChange={setTab}>
-              <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
-              <TabsContent value="buy" className="mt-5">
-                <BuyFlow
-                  layout={resolveLayout(data.portal?.layout)}
-                  slug={slug}
-                  packages={data.packages.filter((plan) => plan.kind !== "pppoe")}
-                  primary={primary}
-                  theme={theme}
-                  payeeName={data.tenant.name}
-                  postLoginUrl={data.portal?.post_login_url}
-                />
-              </TabsContent>
-              <TabsContent value="reconnect" className="mt-5">
-                <ReconnectFlow slug={slug} primary={primary} />
-              </TabsContent>
-              <TabsContent value="status" className="mt-5">
-                <StatusFlow slug={slug} primary={primary} />
-              </TabsContent>
-              <TabsContent value="voucher" className="mt-5">
-                <VoucherFlow
-                  slug={slug}
-                  primary={primary}
-                  postLoginUrl={data.portal?.post_login_url}
-                />
-              </TabsContent>
-              <TabsContent value="tv" className="mt-5">
-                <TvFlow
-                  slug={slug}
-                  packages={data.packages.filter(
-                    (plan) => plan.kind !== "hotspot_tv" && plan.kind !== "pppoe",
-                  )}
-                  primary={primary}
-                  theme={theme}
-                  payeeName={data.tenant.name}
-                  postLoginUrl={data.portal?.post_login_url}
-                />
-              </TabsContent>
-            </Tabs>
+            {(data.sites?.length ?? 0) > 1 &&
+              !new URLSearchParams(window.location.search).get("router") && (
+                <label className="mb-3 block text-sm font-medium">
+                  Which location are you at?
+                  <select
+                    className="pt-surface mt-1 h-10 w-full rounded-xl border bg-card px-3"
+                    value={routerId ?? ""}
+                    onChange={(e) => setRouterId(e.target.value || null)}
+                  >
+                    <option value="">Choose your location</option>
+                    {data.sites!.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            <PortalSite.Provider value={routerId}>
+              <Tabs value={tab} onValueChange={setTab}>
+                <PortalTabsList voucherDisabled={data.portal?.enable_voucher === false} />
+                <TabsContent value="buy" className="mt-5">
+                  <BuyFlow
+                    layout={resolveLayout(data.portal?.layout)}
+                    slug={slug}
+                    packages={data.packages.filter((plan) => plan.kind !== "pppoe")}
+                    primary={primary}
+                    theme={theme}
+                    payeeName={data.tenant.name}
+                    postLoginUrl={data.portal?.post_login_url}
+                  />
+                </TabsContent>
+                <TabsContent value="reconnect" className="mt-5">
+                  <ReconnectFlow slug={slug} primary={primary} />
+                </TabsContent>
+                <TabsContent value="status" className="mt-5">
+                  <StatusFlow slug={slug} primary={primary} />
+                </TabsContent>
+                <TabsContent value="voucher" className="mt-5">
+                  <VoucherFlow
+                    slug={slug}
+                    primary={primary}
+                    postLoginUrl={data.portal?.post_login_url}
+                  />
+                </TabsContent>
+                <TabsContent value="tv" className="mt-5">
+                  <TvFlow
+                    slug={slug}
+                    packages={data.packages.filter(
+                      (plan) => plan.kind !== "hotspot_tv" && plan.kind !== "pppoe",
+                    )}
+                    primary={primary}
+                    theme={theme}
+                    payeeName={data.tenant.name}
+                    postLoginUrl={data.portal?.post_login_url}
+                  />
+                </TabsContent>
+              </Tabs>
+            </PortalSite.Provider>
           </section>
           <details className="pt-surface group mt-4 rounded-xl border bg-card px-4 py-3">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium [&::-webkit-details-marker]:hidden">

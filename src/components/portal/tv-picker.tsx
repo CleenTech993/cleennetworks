@@ -1,4 +1,8 @@
+import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
+
+/** The router of the site the customer is at, when known. */
+export const PortalSite = createContext<string | null>(null);
 
 export function TvPicker({
   slug,
@@ -9,10 +13,7 @@ export function TvPicker({
   selected: string;
   onPick: (mac: string, name: string) => void;
 }) {
-  const routerId =
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("router");
+  const routerId = useContext(PortalSite);
   const { data, isFetching, refetch } = useQuery({
     queryKey: ["portal-tvs", slug, routerId],
     enabled: !!routerId,

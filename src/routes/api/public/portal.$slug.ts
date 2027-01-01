@@ -55,6 +55,16 @@ export const Route = createFileRoute("/api/public/portal/$slug")({
           routerId = router.id;
         }
 
+        // Lets someone who opened the plain portal link say which site they are at.
+        const { data: sites } = await supabaseAdmin
+          .from("routers")
+          .select("id,name")
+          .eq("tenant_id", tenant.id)
+          .in("vendor", ["mikrotik", "ubiquiti"])
+          .eq("node_role", "router")
+          .order("name")
+          .limit(100);
+
         const now = new Date().toISOString();
         const [
           { data: portal, error: portalError },
@@ -113,6 +123,7 @@ export const Route = createFileRoute("/api/public/portal/$slug")({
 
         return Response.json({
           tenant,
+          sites: sites ?? [],
           portal: publicPortal,
           packages: packages ?? [],
           announcements: announcements ?? [],
