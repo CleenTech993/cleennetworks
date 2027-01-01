@@ -1,3 +1,4 @@
+import { useTenantLabels } from "@/hooks/use-tenant-customization";
 import { createFileRoute } from "@tanstack/react-router";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
@@ -47,6 +48,7 @@ export const Route = createFileRoute("/tenant/payments")({
 });
 
 function Payments() {
+  const { labels } = useTenantLabels();
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -272,7 +274,7 @@ function Payments() {
   return (
     <div>
       <PageHeader
-        title="Payments"
+        title={labels.payments}
         description="STK and direct M-Pesa transactions, including PPPoE payment review."
       />
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">

@@ -1,3 +1,5 @@
+import { useTenantLabels } from "@/hooks/use-tenant-customization";
+import { DEFAULT_TENANT_LABELS } from "@/lib/tenant-customization";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -62,6 +64,7 @@ export const Route = createFileRoute("/tenant/noc")({
 });
 
 export function TenantNocPage() {
+  const { labels } = useTenantLabels();
   const { tenantId } = useAuth();
 
   const {
@@ -243,7 +246,9 @@ export function TenantNocPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Network Operations Center (NOC)"
+        title={
+          labels.noc === DEFAULT_TENANT_LABELS.noc ? "Network Operations Center (NOC)" : labels.noc
+        }
         description="Real-time multi-router health matrix, visual topology, subscriber distribution, and bandwidth throughput."
         action={
           <div className="flex items-center gap-2">
