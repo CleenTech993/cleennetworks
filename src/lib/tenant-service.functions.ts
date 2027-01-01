@@ -169,15 +169,15 @@ export const registerTenantC2bCallbacks = createServerFn({ method: "POST" })
     );
     const uniqueShortcodes = [...new Set(shortcodes.map((value) => value.trim()))];
     if (!uniqueShortcodes.length) {
-      throw new Error("Enter a PayBill or Till shortcode in Receiving details first.");
+      throw new Error("Save your PayBill or Till shortcode under Settings → Payments & SMS first.");
     }
 
     const host = appHost(getRequestHost());
     if (!host) throw new Error("The public application host could not be determined.");
-    const results: { shortcode: string; registered: boolean }[] = [];
+    const results: { shortcode: string; registered: boolean; reason?: string }[] = [];
     for (const shortcode of uniqueShortcodes) {
       if (!/^\d{5,20}$/.test(shortcode)) {
-        results.push({ shortcode, registered: false });
+        results.push({ shortcode, registered: false, reason: "Not a valid shortcode." });
         continue;
       }
       const callbackRoot = `https://${host}/api/public/c2b`;
@@ -199,7 +199,8 @@ export const registerTenantC2bCallbacks = createServerFn({ method: "POST" })
         results.push({ shortcode, registered: true });
       } catch (error) {
         console.error(`C2B callback registration failed for tenant ${tenantId}`, error);
-        results.push({ shortcode, registered: false });
+        const reason = error instanceof Error ? error.message : undefined;
+        results.push({ shortcode, registered: false, reason });
       }
     }
     return { results };

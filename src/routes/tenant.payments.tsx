@@ -530,7 +530,7 @@ function Payments() {
           <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
             {directQ || directStatusFilter !== "all" || directDateFrom || directDateTo
               ? "No matching direct payments. Try changing the search or filters."
-              : "No direct payments yet. Register Daraja callbacks in Notifications & Payments (Safaricom must support C2B for your shortcode)."}
+              : "No direct payments yet. Register direct-payment callbacks under Settings → Payments & SMS (Safaricom must support C2B for your shortcode)."}
           </p>
         ) : (
           <>

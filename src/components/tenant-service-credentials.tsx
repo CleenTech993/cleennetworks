@@ -108,7 +108,10 @@ export function TenantServiceCredentials() {
       }
       if (failed.length) {
         toast.error(
-          `Safaricom did not register callbacks for: ${failed.map((item) => item.shortcode).join(", ")}. Check shortcode eligibility with Safaricom.`,
+          failed
+            .map((item) => `${item.shortcode}: ${item.reason ?? "Registration failed."}`)
+            .join(" "),
+          { duration: 15_000 },
         );
       }
     },
@@ -361,10 +364,9 @@ export function TenantServiceCredentials() {
         </Button>
       </div>
       <p className="mt-3 max-w-3xl text-xs text-muted-foreground">
-        Register callbacks after entering PayBill and Till details in Receiving details. Incoming
-        payments are recorded for staff review and do not renew service until approved. Direct Till
-        callback availability depends on Safaricom supporting C2B URL registration for that
-        shortcode.
+        Save your shortcode and Daraja credentials before registering callbacks. Incoming payments
+        are recorded for staff review and do not renew service until approved. Direct Till callback
+        availability depends on Safaricom supporting C2B URL registration for that shortcode.
       </p>
     </section>
   );
