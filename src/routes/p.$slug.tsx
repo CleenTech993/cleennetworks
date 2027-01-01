@@ -1,3 +1,4 @@
+import { TvPicker } from "@/components/portal/tv-picker";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -763,6 +764,7 @@ function BuyFlow({
               </div>
               {selectedPlan.kind === "hotspot_tv" && (
                 <div className="space-y-2">
+                  <TvPicker slug={slug} selected={tvMac} onPick={(m) => setTvMac(m)} />
                   <Label htmlFor="phone-tv-mac">TV Wi-Fi MAC address</Label>
                   <Input
                     id="phone-tv-mac"
@@ -1504,6 +1506,15 @@ function TvFlow({
       </div>
 
       <div className="mt-4 space-y-3">
+        <TvPicker
+          slug={slug}
+          selected={mac}
+          onPick={(m, n) => {
+            setMac(m);
+            setName(n);
+            setStatus(null);
+          }}
+        />
         <div>
           <Label htmlFor="tv-mac">TV MAC address</Label>
           <Input

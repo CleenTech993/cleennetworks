@@ -106,6 +106,7 @@ import { Route as ApiPublicPortalSlugReconnectRouteImport } from './routes/api/p
 import { Route as ApiPublicPortalSlugSessionRouteImport } from './routes/api/public/portal/$slug/session'
 import { Route as ApiPublicPortalSlugStatusRouteImport } from './routes/api/public/portal/$slug/status'
 import { Route as ApiPublicPortalSlugTvRouteImport } from './routes/api/public/portal/$slug/tv'
+import { Route as ApiPublicPortalSlugTvsRouteImport } from './routes/api/public/portal/$slug/tvs'
 import { Route as ApiPublicPortalSlugVoucherRouteImport } from './routes/api/public/portal/$slug/voucher'
 import { Route as ApiPublicPppoePortalSlugAccountRouteImport } from './routes/api/public/pppoe-portal.$slug.account'
 import { Route as ApiPublicPppoePortalSlugCheckoutRouteImport } from './routes/api/public/pppoe-portal.$slug.checkout'
@@ -628,6 +629,11 @@ const ApiPublicPortalSlugTvRoute = ApiPublicPortalSlugTvRouteImport.update({
   path: '/tv',
   getParentRoute: () => ApiPublicPortalSlugRoute,
 } as any)
+const ApiPublicPortalSlugTvsRoute = ApiPublicPortalSlugTvsRouteImport.update({
+  id: '/tvs',
+  path: '/tvs',
+  getParentRoute: () => ApiPublicPortalSlugRoute,
+} as any)
 const ApiPublicPortalSlugVoucherRoute =
   ApiPublicPortalSlugVoucherRouteImport.update({
     id: '/voucher',
@@ -847,6 +853,7 @@ export interface FileRoutesByFullPath {
   '/api/public/portal/$slug/session': typeof ApiPublicPortalSlugSessionRoute
   '/api/public/portal/$slug/status': typeof ApiPublicPortalSlugStatusRoute
   '/api/public/portal/$slug/tv': typeof ApiPublicPortalSlugTvRoute
+  '/api/public/portal/$slug/tvs': typeof ApiPublicPortalSlugTvsRoute
   '/api/public/portal/$slug/voucher': typeof ApiPublicPortalSlugVoucherRoute
   '/api/public/pppoe-portal/$slug/account': typeof ApiPublicPppoePortalSlugAccountRoute
   '/api/public/pppoe-portal/$slug/checkout': typeof ApiPublicPppoePortalSlugCheckoutRoute
@@ -963,6 +970,7 @@ export interface FileRoutesByTo {
   '/api/public/portal/$slug/session': typeof ApiPublicPortalSlugSessionRoute
   '/api/public/portal/$slug/status': typeof ApiPublicPortalSlugStatusRoute
   '/api/public/portal/$slug/tv': typeof ApiPublicPortalSlugTvRoute
+  '/api/public/portal/$slug/tvs': typeof ApiPublicPortalSlugTvsRoute
   '/api/public/portal/$slug/voucher': typeof ApiPublicPortalSlugVoucherRoute
   '/api/public/pppoe-portal/$slug/account': typeof ApiPublicPppoePortalSlugAccountRoute
   '/api/public/pppoe-portal/$slug/checkout': typeof ApiPublicPppoePortalSlugCheckoutRoute
@@ -1083,6 +1091,7 @@ export interface FileRoutesById {
   '/api/public/portal/$slug/session': typeof ApiPublicPortalSlugSessionRoute
   '/api/public/portal/$slug/status': typeof ApiPublicPortalSlugStatusRoute
   '/api/public/portal/$slug/tv': typeof ApiPublicPortalSlugTvRoute
+  '/api/public/portal/$slug/tvs': typeof ApiPublicPortalSlugTvsRoute
   '/api/public/portal/$slug/voucher': typeof ApiPublicPortalSlugVoucherRoute
   '/api/public/pppoe-portal/$slug/account': typeof ApiPublicPppoePortalSlugAccountRoute
   '/api/public/pppoe-portal/$slug/checkout': typeof ApiPublicPppoePortalSlugCheckoutRoute
@@ -1204,6 +1213,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/$slug/session'
     | '/api/public/portal/$slug/status'
     | '/api/public/portal/$slug/tv'
+    | '/api/public/portal/$slug/tvs'
     | '/api/public/portal/$slug/voucher'
     | '/api/public/pppoe-portal/$slug/account'
     | '/api/public/pppoe-portal/$slug/checkout'
@@ -1320,6 +1330,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/$slug/session'
     | '/api/public/portal/$slug/status'
     | '/api/public/portal/$slug/tv'
+    | '/api/public/portal/$slug/tvs'
     | '/api/public/portal/$slug/voucher'
     | '/api/public/pppoe-portal/$slug/account'
     | '/api/public/pppoe-portal/$slug/checkout'
@@ -1439,6 +1450,7 @@ export interface FileRouteTypes {
     | '/api/public/portal/$slug/session'
     | '/api/public/portal/$slug/status'
     | '/api/public/portal/$slug/tv'
+    | '/api/public/portal/$slug/tvs'
     | '/api/public/portal/$slug/voucher'
     | '/api/public/pppoe-portal/$slug/account'
     | '/api/public/pppoe-portal/$slug/checkout'
@@ -2203,6 +2215,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPortalSlugTvRouteImport
       parentRoute: typeof ApiPublicPortalSlugRoute
     }
+    '/api/public/portal/$slug/tvs': {
+      id: '/api/public/portal/$slug/tvs'
+      path: '/tvs'
+      fullPath: '/api/public/portal/$slug/tvs'
+      preLoaderRoute: typeof ApiPublicPortalSlugTvsRouteImport
+      parentRoute: typeof ApiPublicPortalSlugRoute
+    }
     '/api/public/portal/$slug/voucher': {
       id: '/api/public/portal/$slug/voucher'
       path: '/voucher'
@@ -2490,6 +2509,7 @@ interface ApiPublicPortalSlugRouteChildren {
   ApiPublicPortalSlugSessionRoute: typeof ApiPublicPortalSlugSessionRoute
   ApiPublicPortalSlugStatusRoute: typeof ApiPublicPortalSlugStatusRoute
   ApiPublicPortalSlugTvRoute: typeof ApiPublicPortalSlugTvRoute
+  ApiPublicPortalSlugTvsRoute: typeof ApiPublicPortalSlugTvsRoute
   ApiPublicPortalSlugVoucherRoute: typeof ApiPublicPortalSlugVoucherRoute
 }
 
@@ -2501,6 +2521,7 @@ const ApiPublicPortalSlugRouteChildren: ApiPublicPortalSlugRouteChildren = {
   ApiPublicPortalSlugSessionRoute: ApiPublicPortalSlugSessionRoute,
   ApiPublicPortalSlugStatusRoute: ApiPublicPortalSlugStatusRoute,
   ApiPublicPortalSlugTvRoute: ApiPublicPortalSlugTvRoute,
+  ApiPublicPortalSlugTvsRoute: ApiPublicPortalSlugTvsRoute,
   ApiPublicPortalSlugVoucherRoute: ApiPublicPortalSlugVoucherRoute,
 }
 
