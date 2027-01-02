@@ -11,3 +11,8 @@ it("sets up the chosen port and ignores unknown ones", () => {
     expect(off).not.toContain("reset");
   }
 });
+
+it("only adds the slow-link rule when a limit is chosen", () => {
+  expect(buildWanFailoverLines("ether2").join("\n")).not.toContain("$ngRtt >");
+  expect(buildWanFailoverLines("ether2", 250).join("\n")).toContain("$ngRtt > 250");
+});

@@ -403,6 +403,12 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
           .eq("id", router.id)
           .maybeSingle();
         const wan2 = toWan2Port(wanRow?.wan2_interface);
+        // Also read on its own: without its migration, failover still works for a dead link.
+        const { data: slowRow } = await supabaseAdmin
+          .from("routers")
+          .select("wan_slow_ms")
+          .eq("id", router.id)
+          .maybeSingle();
         const lines: string[] = [
           "# NetGrid sync",
           // Every installer below writes to the router ONLY when something differs from what is there.
@@ -553,7 +559,11 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             : buildTetherLines(routerRow.block_tethering !== false)),
         );
 
-        lines.push(...(wanError ? skipped("failover", wanError) : buildWanFailoverLines(wan2)));
+        lines.push(
+          ...(wanError
+            ? skipped("failover", wanError)
+            : buildWanFailoverLines(wan2, slowRow?.wan_slow_ms ?? null)),
+        );
 
         // Restrict common explicit SSH and VPN protocols for managed customer address pools.
         lines.push(...buildCustomerEgressFilterLines(wan2));

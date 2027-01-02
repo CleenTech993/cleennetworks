@@ -3,30 +3,34 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { WAN2_PORTS, toWan2Port } from "@/lib/wan-failover";
+import { SLOW_LIMITS_MS, WAN2_PORTS, toSlowLimit, toWan2Port } from "@/lib/wan-failover";
 
 export function WanFailover({ routerId }: { routerId: string }) {
   const qc = useQueryClient();
   const [port, setPort] = useState("");
+  const [slow, setSlow] = useState("");
   const saved = useQuery({
     queryKey: ["wan2", routerId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("routers")
-        .select("wan2_interface")
+        .select("wan2_interface,wan_slow_ms")
         .eq("id", routerId)
         .single();
       if (error) throw error;
-      return data.wan2_interface ?? "";
+      return { port: data.wan2_interface ?? "", slow: String(data.wan_slow_ms ?? "") };
     },
   });
-  useEffect(() => setPort(saved.data ?? ""), [saved.data]);
+  useEffect(() => {
+    setPort(saved.data?.port ?? "");
+    setSlow(saved.data?.slow ?? "");
+  }, [saved.data]);
 
   const save = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase
         .from("routers")
-        .update({ wan2_interface: toWan2Port(port) })
+        .update({ wan2_interface: toWan2Port(port), wan_slow_ms: toSlowLimit(slow) })
         .eq("id", routerId)
         .select("id")
         .maybeSingle();
@@ -59,9 +63,28 @@ export function WanFailover({ routerId }: { routerId: string }) {
             </option>
           ))}
         </select>
+        <span>Also switch when slow</span>
+        <select
+          aria-label="Also switch when the main link is slow"
+          value={slow}
+          disabled={saved.isPending || !port}
+          onChange={(event) => setSlow(event.target.value)}
+          className="h-8 rounded-md border border-input bg-background px-2"
+        >
+          <option value="">No, only when down</option>
+          {SLOW_LIMITS_MS.map((ms) => (
+            <option key={ms} value={ms}>
+              Ping above {ms} ms or lost pings
+            </option>
+          ))}
+        </select>
         <Button
           size="sm"
-          disabled={saved.isPending || save.isPending || port === saved.data}
+          disabled={
+            saved.isPending ||
+            save.isPending ||
+            (port === saved.data?.port && slow === saved.data?.slow)
+          }
           onClick={() => save.mutate()}
         >
           {save.isPending ? "Saving…" : "Save"}

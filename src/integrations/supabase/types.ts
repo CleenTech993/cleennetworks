@@ -3164,6 +3164,7 @@ export type Database = {
       };
       routers: {
         Row: {
+          wan_slow_ms: number | null;
           wan2_interface: string | null;
           architecture: string | null;
           auto_chain_discovery: boolean;
@@ -3220,6 +3221,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          wan_slow_ms?: number | null;
           wan2_interface?: string | null;
           architecture?: string | null;
           auto_chain_discovery?: boolean;
@@ -3275,6 +3277,7 @@ export type Database = {
           wireless_clients_count?: number;
         };
         Update: {
+          wan_slow_ms?: number | null;
           wan2_interface?: string | null;
           architecture?: string | null;
           auto_chain_discovery?: boolean;
