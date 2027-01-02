@@ -17,6 +17,8 @@ export function planNetworkExpansion(
   addedCustomers: number,
   addedNodes: number,
   capacityPerNode = 100,
+  /** Sum of the existing devices' own limits, when they differ. */
+  existingCapacity?: number,
 ): ExpansionScenario {
   const normalizedAddedCustomers = Math.max(
     0,
@@ -31,7 +33,9 @@ export function planNetworkExpansion(
   const normalizedCapacity = Math.max(1, Math.trunc(capacityPerNode));
   const projectedCustomers = normalizedActiveCustomers + normalizedAddedCustomers;
   const plannedNodes = normalizedExistingNodes + normalizedAddedNodes;
-  const totalCapacity = plannedNodes * normalizedCapacity;
+  const totalCapacity =
+    (existingCapacity ?? normalizedExistingNodes * normalizedCapacity) +
+    normalizedAddedNodes * normalizedCapacity;
   const projectedUtilizationPercent =
     totalCapacity > 0
       ? Math.round((projectedCustomers / totalCapacity) * 100)
@@ -55,4 +59,19 @@ export function planNetworkExpansion(
     remainingCapacity,
     recommendation,
   };
+}
+
+/** Peak-hour demand against the internet uplink. */
+export function planBandwidth(
+  customers: number,
+  packageMbps: number,
+  peakOnlinePercent: number,
+  uplinkMbps: number,
+) {
+  const safe = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
+  const demandMbps = Math.round(
+    safe(customers) * safe(packageMbps) * (Math.min(safe(peakOnlinePercent), 100) / 100),
+  );
+  const utilizationPercent = safe(uplinkMbps) ? Math.round((demandMbps / uplinkMbps) * 100) : null;
+  return { demandMbps, utilizationPercent };
 }
