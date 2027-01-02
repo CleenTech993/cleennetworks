@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizePhone } from "@/lib/mpesa.server";
+import { redeemDirectHotspotPayment } from "@/lib/direct-payment.server";
 import { extractMpesaReceiptCode } from "@/lib/mpesa-receipt";
 import { deviceLimitOf, isHotspotPackageKind, normalizeMac, SAFE_CODE } from "@/lib/devices";
 import { clientIp, rateLimit, tooManyRequests } from "@/lib/rate-limit.server";
@@ -63,23 +64,49 @@ export const Route = createFileRoute("/api/public/portal/$slug/reconnect")({
         );
         if (maintenanceBlock) return Response.json({ error: maintenanceBlock }, { status: 423 });
 
-        let q = supabaseAdmin
-          .from("payments")
-          .select(
-            "id,status,expires_at,phone,mpesa_receipt,bound_mac,package_id,router_id,created_at",
-          )
-          .eq("tenant_id", tenant.id)
-          .eq("status", "success")
-          .order("created_at", { ascending: false })
-          .limit(1);
+        const findPurchase = (phone?: string) => {
+          let q = supabaseAdmin
+            .from("payments")
+            .select(
+              "id,status,expires_at,phone,mpesa_receipt,bound_mac,package_id,router_id,created_at",
+            )
+            .eq("tenant_id", tenant.id)
+            .eq("status", "success")
+            .order("created_at", { ascending: false })
+            .limit(1);
 
-        q = q.eq("mpesa_receipt", mpesaCode);
-        if (parsed.data.phone) q = q.eq("phone", normalizePhone(parsed.data.phone));
+          q = q.eq("mpesa_receipt", mpesaCode);
+          if (phone) q = q.eq("phone", normalizePhone(phone));
+          return q.maybeSingle();
+        };
 
-        const { data: pay, error: paymentError } = await q.maybeSingle();
+        let { data: pay, error: paymentError } = await findPurchase(parsed.data.phone);
         if (paymentError) {
           console.error("Could not verify M-Pesa receipt for hotspot access", paymentError);
           return Response.json({ error: "Could not verify the M-Pesa receipt." }, { status: 500 });
+        }
+        if (!pay) {
+          // Paid straight to the PayBill/Till: redeem the captured transaction.
+          let direct: Awaited<ReturnType<typeof redeemDirectHotspotPayment>> = null;
+          try {
+            direct = await redeemDirectHotspotPayment({
+              tenantId: tenant.id,
+              receipt: mpesaCode,
+              routerId: parsed.data.routerId ?? null,
+            });
+          } catch (error) {
+            console.error("Could not redeem direct M-Pesa payment", error);
+            return Response.json({ error: "Could not redeem this payment." }, { status: 503 });
+          }
+          if (direct && !direct.redeemed) {
+            return Response.json({ active: false, direct: true, reason: direct.reason });
+          }
+          // Direct callbacks often hide the phone number, so it cannot be used as a filter here.
+          if (direct) ({ data: pay, error: paymentError } = await findPurchase());
+          if (paymentError) {
+            console.error("Could not load the redeemed payment", paymentError);
+            return Response.json({ error: "Could not verify this payment." }, { status: 500 });
+          }
         }
         if (!pay) return Response.json({ active: false, reason: "No purchase found" });
 

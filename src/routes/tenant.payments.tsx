@@ -447,8 +447,8 @@ function Payments() {
       <section className="mt-8">
         <h2 className="mb-3 text-lg font-semibold">Direct PayBill / Till payments</h2>
         <p className="mb-4 text-sm text-muted-foreground">
-          Incoming C2B transactions are captured here. Confirm each payment against the M-Pesa
-          statement, then match the customer and package before approving a PPPoE renewal.
+          Incoming C2B transactions are captured here. Exact PPPoE payments renew automatically and
+          hotspot customers redeem theirs on the portal. Review anything left as received.
         </p>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative">

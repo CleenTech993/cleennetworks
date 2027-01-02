@@ -190,6 +190,13 @@ export const Route = createFileRoute("/api/public/mpesa/c2b/$tenantId/$shortcode
             { status: 503 },
           );
         }
+        // The money is already recorded, so a failed auto-approval only leaves it for review.
+        try {
+          const { autoApprovePppoePayment } = await import("@/lib/direct-payment.server");
+          await autoApprovePppoePayment(tenant.id, transactionId);
+        } catch (error) {
+          console.error("C2B automatic approval failed", error);
+        }
         return Response.json({ ResultCode: 0, ResultDesc: "Accepted" });
       },
     },

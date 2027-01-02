@@ -1920,7 +1920,12 @@ function VoucherFlow({
           }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error ?? "No active M-Pesa purchase or voucher found.");
+        if (!res.ok)
+          throw new Error(
+            (receipt.direct && receipt.reason) ||
+              json.error ||
+              "No active M-Pesa purchase or voucher found.",
+          );
         accessCode = json.code ?? code;
         toast.success(json.resumed ? "Voucher found — reconnecting you" : "Voucher redeemed");
       } else {

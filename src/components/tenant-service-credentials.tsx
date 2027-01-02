@@ -365,8 +365,10 @@ export function TenantServiceCredentials() {
       </div>
       <p className="mt-3 max-w-3xl text-xs text-muted-foreground">
         Save your shortcode and Daraja credentials before registering callbacks. Incoming payments
-        are recorded for staff review and do not renew service until approved. Direct Till callback
-        availability depends on Safaricom supporting C2B URL registration for that shortcode.
+        renew PPPoE automatically when the account number is the username and the amount is exact.
+        Hotspot customers paste their M-Pesa code on the portal. Others wait for review. Direct Till
+        callback availability depends on Safaricom supporting C2B URL registration for that
+        shortcode.
       </p>
     </section>
   );
