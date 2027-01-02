@@ -29,6 +29,8 @@ export function WanFailover({ routerId }: { routerId: string }) {
   // Separate from the settings, so the controls still work if the status columns are missing.
   const status = useQuery({
     queryKey: ["wan-status", routerId],
+    // Nothing to watch until a backup port has been saved.
+    enabled: !!saved.data?.port,
     refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -63,7 +65,7 @@ export function WanFailover({ routerId }: { routerId: string }) {
   if (saved.isError && !saved.data)
     return (
       <div role="alert" className="mt-3 rounded-md border p-3 text-xs">
-        Could not load the backup internet settings.{" "}
+        Could not load the backup internet settings: {saved.error.message}{" "}
         <button type="button" className="underline" onClick={() => void saved.refetch()}>
           Try again
         </button>
@@ -72,7 +74,7 @@ export function WanFailover({ routerId }: { routerId: string }) {
 
   return (
     <div className="mt-3 rounded-md border p-3 text-xs">
-      {status.data?.wan_active && (
+      {saved.data?.port && status.data?.wan_active && (
         <p
           role="status"
           className={`mb-2 font-medium ${status.data.wan_active === "backup" ? "text-warning" : "text-success"}`}
