@@ -32,6 +32,18 @@ export const DEFAULT_PORTAL_THEME: PortalThemeId = "classic";
 
 export type HeaderKind = "centered" | "left" | "block" | "photo" | "plain";
 export type PlanKind = "card" | "bars" | "ticket" | "block" | "leader";
+/** Decorative, image-free artwork drawn with CSS behind the header (nothing to download). */
+export type HeroMotif =
+  | "none"
+  | "blobs"
+  | "grid"
+  | "stars"
+  | "dust"
+  | "snow"
+  | "sparkle"
+  | "sun"
+  | "crescent"
+  | "savanna";
 
 export interface PortalThemeDef {
   id: PortalThemeId;
@@ -45,6 +57,10 @@ export interface PortalThemeDef {
   sheet: boolean;
   /** Uses the ISP's logo / background image. When false the theme loads no images at all. */
   usesImages: boolean;
+  /** CSS-only artwork behind the header. */
+  motif: HeroMotif;
+  /** Seasonal themes ship their own palette instead of using the ISP's brand colour. */
+  ownPalette?: boolean;
 }
 
 export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
@@ -56,8 +72,45 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: false,
     usesImages: true,
-    tagline: "Clean and familiar, tinted with your brand colour.",
-    bestFor: "Any business. This is how portals looked before themes.",
+    motif: "blobs",
+    tagline: "Clean and friendly, with soft highlights in your brand colour.",
+    bestFor: "Any business. A safe, modern default.",
+  },
+  corporate: {
+    id: "corporate",
+    name: "Professional",
+    dark: false,
+    header: "left",
+    plan: "card",
+    sheet: false,
+    usesImages: true,
+    motif: "none",
+    tagline: "A confident brand banner over crisp white cards.",
+    bestFor: "Offices, apartments, business parks and managed Wi-Fi.",
+  },
+  neon: {
+    id: "neon",
+    name: "Neon Network",
+    dark: true,
+    header: "left",
+    plan: "bars",
+    sheet: false,
+    usesImages: true,
+    motif: "grid",
+    tagline: "Deep-night interface with glowing network accents.",
+    bestFor: "Gaming cafés, tech hubs and late-night venues.",
+  },
+  cafe: {
+    id: "cafe",
+    name: "Cafe & Co-working",
+    dark: false,
+    header: "centered",
+    plan: "ticket",
+    sheet: false,
+    usesImages: true,
+    motif: "dust",
+    tagline: "Warm cream, serif headings and friendly voucher cards.",
+    bestFor: "Cafés, co-working spaces and guest networks.",
   },
   midnight: {
     id: "midnight",
@@ -67,7 +120,8 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "bars",
     sheet: false,
     usesImages: true,
-    tagline: "Dark and easy on the eyes, with signal bars showing each plan's speed.",
+    motif: "stars",
+    tagline: "Calm and elegant after dark, with signal bars for each plan's speed.",
     bestFor: "Bars, lounges and hotels used in the evening.",
   },
   ticket: {
@@ -78,7 +132,8 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "ticket",
     sheet: false,
     usesImages: true,
-    tagline: "Plans look like tear-off prepaid tickets in your brand colour.",
+    motif: "blobs",
+    tagline: "Plans look like tear-off prepaid vouchers in your brand colour.",
     bestFor: "Kiosks and shops that sell printed vouchers.",
   },
   block: {
@@ -89,7 +144,8 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "block",
     sheet: false,
     usesImages: true,
-    tagline: "Flat colour, heavy outlines and hard shadows.",
+    motif: "none",
+    tagline: "Flat, bold colour with chunky outlines.",
     bestFor: "Students, cyber cafés and youth-focused networks.",
   },
   venue: {
@@ -100,8 +156,9 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: true,
     usesImages: true,
-    tagline: "Your photo fills the top; plans slide up over it.",
-    bestFor: "Hotels, restaurants and estates with a good photo. Set a background image.",
+    motif: "none",
+    tagline: "A full-width photo hero with the plans resting on a soft sheet.",
+    bestFor: "Hotels, restaurants and estates. Add a background photo.",
   },
   lite: {
     id: "lite",
@@ -111,41 +168,9 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "leader",
     sheet: false,
     usesImages: false,
-    tagline: "A plain receipt-style list. No images, system fonts, loads fast.",
+    motif: "none",
+    tagline: "Text-first and very light. No images, system fonts, loads fast.",
     bestFor: "Slow connections and older phones.",
-  },
-  corporate: {
-    id: "corporate",
-    name: "Corporate",
-    dark: false,
-    header: "left",
-    plan: "card",
-    sheet: false,
-    usesImages: true,
-    tagline: "A polished, calm layout with crisp cards and a professional feel.",
-    bestFor: "Offices, apartments, business parks, and managed Wi-Fi.",
-  },
-  neon: {
-    id: "neon",
-    name: "Neon Network",
-    dark: true,
-    header: "left",
-    plan: "bars",
-    sheet: false,
-    usesImages: true,
-    tagline: "A bold dark interface with high-contrast network accents.",
-    bestFor: "Gaming cafés, tech hubs, and late-night venues.",
-  },
-  cafe: {
-    id: "cafe",
-    name: "Cafe & Co-working",
-    dark: false,
-    header: "centered",
-    plan: "ticket",
-    sheet: false,
-    usesImages: true,
-    tagline: "Warm neutrals and a friendly ticket-style plan selector.",
-    bestFor: "Cafés, co-working spaces, and guest networks.",
   },
   festive: {
     id: "festive",
@@ -155,8 +180,10 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: false,
     usesImages: true,
-    tagline: "Rich ruby red, warm pine, and gold holiday cheer.",
-    bestFor: "Christmas, December holidays, and seasonal winter celebrations.",
+    motif: "snow",
+    ownPalette: true,
+    tagline: "Ruby red and gold with a gentle snowfall.",
+    bestFor: "Christmas, December holidays and winter celebrations.",
   },
   celebration: {
     id: "celebration",
@@ -166,8 +193,10 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "ticket",
     sheet: false,
     usesImages: true,
-    tagline: "Obsidian night and champagne gold luxury celebration.",
-    bestFor: "New Year parties, luxury venues, and festive events.",
+    motif: "sparkle",
+    ownPalette: true,
+    tagline: "Black-tie night with champagne gold.",
+    bestFor: "New Year parties, luxury venues and festive events.",
   },
   tropical: {
     id: "tropical",
@@ -177,8 +206,10 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: true,
     usesImages: true,
-    tagline: "Sunburst turquoise ocean and warm coral sands.",
-    bestFor: "Beach resorts, summer getaways, hotels, and vacation pools.",
+    motif: "sun",
+    ownPalette: true,
+    tagline: "Turquoise lagoon and a warm coral sun.",
+    bestFor: "Beach resorts, summer getaways, hotels and pools.",
   },
   ramadan: {
     id: "ramadan",
@@ -188,8 +219,10 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: false,
     usesImages: true,
-    tagline: "Nocturnal forest emerald with starlight crescent gold.",
-    bestFor: "Ramadan nights, Eid celebrations, and community venues.",
+    motif: "crescent",
+    ownPalette: true,
+    tagline: "Deep emerald night with a golden crescent.",
+    bestFor: "Ramadan nights, Eid celebrations and community venues.",
   },
   safari: {
     id: "safari",
@@ -199,8 +232,10 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "bars",
     sheet: true,
     usesImages: true,
-    tagline: "Terracotta clay and warm Kenyan sunset acacia tones.",
-    bestFor: "Safari lodges, eco-camps, national parks, and rustic venues.",
+    motif: "savanna",
+    ownPalette: true,
+    tagline: "Terracotta, acacia and a Kenyan sunset.",
+    bestFor: "Safari lodges, eco-camps, parks and rustic venues.",
   },
   custom: {
     id: "custom",
@@ -210,8 +245,9 @@ export const PORTAL_THEMES: Record<PortalThemeId, PortalThemeDef> = {
     plan: "card",
     sheet: false,
     usesImages: true,
-    tagline: "Full creative control with your custom background and artwork.",
-    bestFor: "ISPs uploading their own custom design, wallpaper, or branding.",
+    motif: "blobs",
+    tagline: "Your own wallpaper, logo and colours on a clean canvas.",
+    bestFor: "ISPs uploading their own design, wallpaper or branding.",
   },
 };
 
@@ -418,22 +454,32 @@ const SYSTEM_SANS =
   'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const SYSTEM_SERIF = 'ui-serif, Georgia, Cambria, "Times New Roman", serif';
 const SYSTEM_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const HERO_INK = "#06101c";
 
 // Fixed palettes. Text pairs were chosen (and are tested) to meet WCAG AA, 4.5:1.
 const MIDNIGHT = {
-  page: "#0e1a26",
-  card: "#162636",
-  fg: "#e6edf3",
-  muted: "#1c3044",
-  mutedFg: "#9fb2c4",
-  border: "#263c52",
-  input: "#2c455e",
+  page: "#0a1220",
+  card: "#111c2f",
+  fg: "#e7eef7",
+  muted: "#172740",
+  mutedFg: "#9db0c8",
+  border: "#223553",
+  input: "#2a4063",
+};
+const NEON = {
+  page: "#060a13",
+  card: "#0d1524",
+  fg: "#e8eef8",
+  muted: "#142036",
+  mutedFg: "#9fb2cc",
+  border: "#1e2d47",
+  input: "#24385a",
 };
 const BLOCK_INK = "#1a1a1a";
 const VENUE = {
-  page: "#ffffff",
-  card: "#f4f5f7",
-  fg: "#14181f",
+  page: "#f5f6f8",
+  card: "#ffffff",
+  fg: "#121722",
   muted: "#eceef2",
   mutedFg: "#566170",
   border: "#dfe3e8",
@@ -446,15 +492,51 @@ const LITE = {
   border: "#1a1a1a",
 };
 
-function accentVars(fill: string, whiteMin?: number): Record<string, string> {
-  const on = readableOn(fill, whiteMin);
+/**
+ * A fill that carries white text at AA contrast. Light brand colours (yellow, white, lime) keep
+ * their own colour and get dark text instead; everything else is deepened just enough, so a sky
+ * blue brand becomes a slightly deeper blue rather than a button with hard-to-read white text.
+ */
+function solidFill(brand: string): string {
+  return luminance(brand) >= 0.4 ? brand : ensureContrast(brand, WHITE, 4.5);
+}
+
+function accentVars(
+  fill: string,
+  opts: { base?: string; dark?: boolean; accent2?: string } = {},
+): Record<string, string> {
+  const on = readableOn(fill);
+  const base = opts.base ?? (opts.dark ? "#111111" : WHITE);
   return {
     "--primary": fill,
     "--primary-foreground": on,
     "--ring": fill,
     "--pt-accent": fill,
     "--pt-on-accent": on,
+    // A wash of the accent, used behind selected plans, chips and the active tab.
+    "--pt-accent-soft": mix(fill, base, opts.dark ? 0.88 : 0.9),
+    // A deeper (or, on dark themes, brighter) shade for text and gradients.
+    "--pt-accent-deep": opts.dark ? mix(fill, WHITE, 0.18) : mix(fill, "#000000", 0.28),
+    // A second decorative colour (stars, sun, gold trim).
+    "--pt-accent-2": opts.accent2 ?? mix(fill, WHITE, 0.4),
   };
+}
+
+/** Header gradient, always dark enough for white text whatever the brand colour is. */
+function heroVars(from: string, to: string, glow: string): Record<string, string> {
+  return {
+    "--pt-hero-from": from,
+    "--pt-hero-to": to,
+    "--pt-hero-glow": glow,
+    "--pt-on-hero": WHITE,
+  };
+}
+function heroFromBrand(fill: string): Record<string, string> {
+  // Bright brands (yellow, white, lime) would turn a darkened band muddy, so the band stays a deep
+  // navy with only a hint of the brand colour, which still glows through the artwork.
+  if (luminance(fill) >= 0.3)
+    return heroVars(mix("#0b1324", fill, 0.06), mix("#0b1324", fill, 0.24), fill);
+  return heroVars(mix(fill, HERO_INK, 0.82), mix(fill, HERO_INK, 0.58), mix(fill, WHITE, 0.35));
 }
 
 /** Maps for the shadcn variables a theme overrides. */
@@ -497,36 +579,94 @@ export function themeVars(
   const brand = normalizeHex(brandInput);
 
   switch (id) {
+    case "classic": {
+      const fill = solidFill(brand);
+      const page = mix(brand, WHITE, 0.96);
+      return {
+        ...surface({
+          page,
+          fg: "#0f172a",
+          card: WHITE,
+          muted: mix(brand, WHITE, 0.92),
+          mutedFg: "#475569",
+          border: mix(brand, "#dfe5ee", 0.92),
+        }),
+        ...accentVars(fill, { base: page }),
+        ...heroFromBrand(fill),
+        "--radius": "1rem",
+        "--pt-font-head": "var(--font-display)",
+      };
+    }
+    case "corporate": {
+      const fill = solidFill(brand);
+      return {
+        ...surface({
+          page: "#f3f5f9",
+          fg: "#0b1324",
+          card: WHITE,
+          muted: "#e9eef5",
+          mutedFg: "#46546a",
+          border: "#d8dfea",
+        }),
+        ...accentVars(fill, { base: "#f3f5f9" }),
+        ...heroFromBrand(fill),
+        "--radius": "0.75rem",
+        "--pt-font-head": "var(--font-display)",
+      };
+    }
+    case "neon": {
+      const fill = ensureContrast(brand, NEON.card, 4.5);
+      return {
+        ...surface(NEON),
+        ...accentVars(fill, { base: NEON.card, dark: true }),
+        ...heroFromBrand(fill),
+        "--radius": "0.875rem",
+        "--pt-font-head": "var(--font-display)",
+      };
+    }
+    case "cafe": {
+      const fill = solidFill(brand);
+      return {
+        ...surface({
+          page: "#faf5ee",
+          fg: "#2b2118",
+          card: "#fffdf9",
+          muted: "#f1e7d8",
+          mutedFg: "#66553f",
+          border: "#eadcc8",
+        }),
+        ...accentVars(fill, { base: "#faf5ee", accent2: "#d9a441" }),
+        ...heroVars("#4a3321", "#8a5a34", "#f4c983"),
+        "--radius": "1.25rem",
+        "--pt-font-head": SYSTEM_SERIF,
+      };
+    }
     case "midnight": {
       const fill = ensureContrast(brand, MIDNIGHT.card, 3);
       return {
-        ...surface({
-          page: MIDNIGHT.page,
-          fg: MIDNIGHT.fg,
-          card: MIDNIGHT.card,
-          muted: MIDNIGHT.muted,
-          mutedFg: MIDNIGHT.mutedFg,
-          border: MIDNIGHT.border,
-          input: MIDNIGHT.input,
-        }),
-        ...accentVars(fill),
-        "--radius": "0.75rem",
+        ...surface(MIDNIGHT),
+        ...accentVars(fill, { base: MIDNIGHT.card, dark: true }),
+        ...heroFromBrand(fill),
+        "--radius": "1rem",
+        "--pt-font-head": "var(--font-display)",
       };
     }
     case "ticket": {
-      const page = mix(brand, WHITE, 0.86);
+      const page = mix(brand, WHITE, 0.92);
+      const fill = solidFill(brand);
       return {
         ...surface({
           page,
           fg: "#1b2430",
           card: WHITE,
-          muted: mix(brand, WHITE, 0.78),
+          muted: mix(brand, WHITE, 0.86),
           mutedFg: "#475160",
-          border: mix(brand, WHITE, 0.62),
+          border: mix(brand, WHITE, 0.74),
         }),
-        ...accentVars(brand),
-        "--radius": "0.75rem",
-        "--pt-font-head": SYSTEM_SERIF,
+        ...accentVars(fill, { base: page }),
+        ...heroFromBrand(fill),
+        "--radius": "1rem",
+        "--pt-font-head": "var(--font-display)",
         "--pt-font-mono": SYSTEM_MONO,
       };
     }
@@ -541,26 +681,23 @@ export function themeVars(
           mutedFg: "#40444c",
           border: BLOCK_INK,
         }),
-        ...accentVars(brand),
+        ...accentVars(brand, { base: page }),
+        ...heroFromBrand(brand),
         "--radius": "0.25rem",
         "--pt-ink": BLOCK_INK,
         "--pt-font-head": "var(--font-display)",
       };
     }
-    case "venue":
+    case "venue": {
+      const fill = solidFill(brand);
       return {
-        ...surface({
-          page: VENUE.page,
-          fg: VENUE.fg,
-          card: VENUE.card,
-          muted: VENUE.muted,
-          mutedFg: VENUE.mutedFg,
-          border: VENUE.border,
-        }),
-        ...accentVars(brand),
-        "--radius": "1rem",
+        ...surface(VENUE),
+        ...accentVars(fill, { base: VENUE.page }),
+        ...heroFromBrand(fill),
+        "--radius": "1.125rem",
         "--pt-font-head": "var(--font-display)",
       };
+    }
     case "lite":
       return {
         ...surface({
@@ -571,86 +708,42 @@ export function themeVars(
           mutedFg: LITE.mutedFg,
           border: LITE.border,
         }),
-        ...accentVars(brand),
+        ...accentVars(solidFill(brand), { base: LITE.page }),
+        ...heroFromBrand(solidFill(brand)),
         "--radius": "0px",
         "--pt-font-body": SYSTEM_SANS,
         "--pt-font-head": SYSTEM_SANS,
         "--pt-font-mono": SYSTEM_MONO,
       };
-    case "corporate":
-      return {
-        ...surface({
-          page: "#f1f5f9",
-          fg: "#0f172a",
-          card: "#ffffff",
-          muted: "#e8eef5",
-          mutedFg: "#475569",
-          border: "#cbd5e1",
-        }),
-        ...accentVars(ensureContrast(brand, "#ffffff", 3)),
-        "--radius": "0.875rem",
-      };
-    case "neon": {
-      const card = "#111c2c";
-      const fill = ensureContrast(brand, card, 3.5);
-      return {
-        ...surface({
-          page: "#090f1a",
-          fg: "#e2e8f0",
-          card,
-          muted: "#17263a",
-          mutedFg: "#a6b8cf",
-          border: "#29405a",
-          input: "#29405a",
-        }),
-        ...accentVars(fill),
-        "--radius": "0.5rem",
-        "--pt-font-head": "var(--font-display)",
-      };
-    }
-    case "cafe":
-      return {
-        ...surface({
-          page: "#fffaf3",
-          fg: "#31251b",
-          card: "#ffffff",
-          muted: "#f5eadc",
-          mutedFg: "#61503f",
-          border: "#e7d5c0",
-        }),
-        ...accentVars(ensureContrast(brand, "#ffffff", 3)),
-        "--radius": "1rem",
-        "--pt-font-head": SYSTEM_SERIF,
-      };
     case "festive": {
-      const fill = ensureContrast(brand, "#2b0914", 3.5);
       return {
         ...surface({
-          page: "#1c050d",
-          fg: "#fff1f2",
-          card: "#2b0914",
-          muted: "#3f0e1f",
-          mutedFg: "#fecdd3",
-          border: "#4c0519",
+          page: "#16070d",
+          fg: "#fff4f5",
+          card: "#230c16",
+          muted: "#34121f",
+          mutedFg: "#f2c4cc",
+          border: "#4a1a2b",
         }),
-        ...accentVars(fill),
-        "--radius": "1rem",
+        ...accentVars("#e11d48", { base: "#230c16", dark: true, accent2: "#f5c451" }),
+        ...heroVars("#2a0712", "#8f1235", "#f5c451"),
+        "--radius": "1.125rem",
         "--pt-font-head": "var(--font-display)",
       };
     }
     case "celebration": {
-      const fill = ensureContrast(brand, "#18181b", 3.5);
       return {
         ...surface({
-          page: "#09090b",
-          fg: "#fafafa",
-          card: "#18181b",
-          muted: "#27272a",
-          mutedFg: "#d4d4d8",
-          border: "#3f3f46",
+          page: "#07070a",
+          fg: "#f8f5ee",
+          card: "#121216",
+          muted: "#1c1c22",
+          mutedFg: "#c9c9d3",
+          border: "#2e2a20",
         }),
-        ...accentVars(fill),
-        "--radius": "0.75rem",
+        ...accentVars("#d6ad55", { base: "#121216", dark: true, accent2: "#f4e4b0" }),
+        ...heroVars("#0a0a0d", "#2a2413", "#f4e4b0"),
+        "--radius": "0.875rem",
         "--pt-font-head": SYSTEM_SERIF,
         "--pt-font-mono": SYSTEM_MONO,
       };
@@ -658,72 +751,121 @@ export function themeVars(
     case "tropical": {
       return {
         ...surface({
-          page: "#f0fdfa",
-          fg: "#134e4a",
-          card: "#ffffff",
-          muted: "#ccfbf1",
-          mutedFg: "#0f766e",
-          border: "#99f6e4",
+          page: "#eefaf7",
+          fg: "#0b3a3f",
+          card: WHITE,
+          muted: "#d9f3ee",
+          mutedFg: "#1f6a70",
+          border: "#bfe6df",
         }),
-        ...accentVars(brand),
-        "--radius": "1rem",
+        ...accentVars("#0b7f8c", { base: "#eefaf7", accent2: "#ff6b57" }),
+        ...heroVars("#084f5e", "#0b7a87", "#ffd166"),
+        "--radius": "1.25rem",
         "--pt-font-head": "var(--font-display)",
       };
     }
     case "ramadan": {
-      const fill = ensureContrast(brand, "#064e3b", 3.5);
       return {
         ...surface({
-          page: "#022c22",
-          fg: "#f0fdf4",
-          card: "#064e3b",
-          muted: "#065f46",
-          mutedFg: "#bbf7d0",
-          border: "#047857",
+          page: "#03201a",
+          fg: "#effcf5",
+          card: "#073226",
+          muted: "#0b4433",
+          mutedFg: "#b7ecd2",
+          border: "#11604a",
         }),
-        ...accentVars(fill),
-        "--radius": "1rem",
+        ...accentVars("#e0b54a", { base: "#073226", dark: true, accent2: "#9be7c4" }),
+        ...heroVars("#021a15", "#0a5a44", "#f3dc9a"),
+        "--radius": "1.125rem",
         "--pt-font-head": SYSTEM_SERIF,
       };
     }
     case "safari": {
       return {
         ...surface({
-          page: "#fff7ed",
-          fg: "#431407",
-          card: "#ffffff",
-          muted: "#fed7aa",
-          mutedFg: "#7c2d12",
-          border: "#fdba74",
+          page: "#fbf5ec",
+          fg: "#3a1d0f",
+          card: "#fffdf9",
+          muted: "#f4e6d2",
+          mutedFg: "#7a4a2a",
+          border: "#ecd6b8",
         }),
-        ...accentVars(brand),
-        "--radius": "0.75rem",
+        ...accentVars("#b4491f", { base: "#fbf5ec", accent2: "#e9a23b" }),
+        ...heroVars("#4a1d0c", "#b84f17", "#ffd08a"),
+        "--radius": "1rem",
         "--pt-font-head": "var(--font-display)",
       };
     }
-    case "custom": {
+    case "custom":
+    default: {
+      const fill = solidFill(brand);
+      const page = mix(brand, WHITE, 0.96);
       return {
         ...surface({
-          page: "#f8fafc",
+          page,
           fg: "#0f172a",
-          card: "#ffffff",
-          muted: "#e2e8f0",
+          card: WHITE,
+          muted: mix(brand, WHITE, 0.92),
           mutedFg: "#475569",
-          border: "#cbd5e1",
+          border: mix(brand, "#dfe5ee", 0.92),
         }),
-        ...accentVars(brand),
-        "--radius": "0.75rem",
+        ...accentVars(fill, { base: page }),
+        ...heroFromBrand(fill),
+        "--radius": "1rem",
+        "--pt-font-head": "var(--font-display)",
       };
     }
-    case "classic":
-    default:
-      // Same surfaces as before themes existed; only the accent is set (so unreadable button
-      // text on very light brand colours is fixed). The default blue keeps its white text.
-      return accentVars(brand, 2.5);
   }
 }
 
 /** The fill colour children should use for buttons / highlights under this theme. */
 export function portalAccent(id: PortalThemeId, brandInput: string | null | undefined): string {
   return themeVars(id, brandInput)["--pt-accent"]!;
+}
+
+// ---------------------------------------------------------------------------
+// Plan helpers
+// ---------------------------------------------------------------------------
+
+const UNIT_MINUTES: Record<string, number> = {
+  minute: 1,
+  hour: 60,
+  day: 1440,
+  week: 10080,
+  month: 43200,
+};
+
+/** Length of a plan in minutes, or 0 when unknown. */
+export function planMinutes(
+  value: number | null | undefined,
+  unit: string | null | undefined,
+): number {
+  if (!value || !unit) return 0;
+  const per = UNIT_MINUTES[unit.trim().toLowerCase().replace(/s$/, "")];
+  return per ? value * per : 0;
+}
+
+/**
+ * The plan with clearly the lowest price per minute, so the portal can mark it "Best value".
+ * Only when there are at least three plans and the winner beats the runner-up by 5% or more.
+ */
+export function bestValuePlanId(
+  plans: {
+    id: string;
+    price: number | string;
+    duration_value: number | null;
+    duration_unit: string | null;
+  }[],
+): string | null {
+  if (plans.length < 3) return null;
+  const rates = plans
+    .map((p) => {
+      const minutes = planMinutes(p.duration_value, p.duration_unit);
+      const price = Number(p.price);
+      return minutes > 0 && price > 0 ? { id: p.id, rate: price / minutes } : null;
+    })
+    .filter((r): r is { id: string; rate: number } => r !== null)
+    .sort((a, b) => a.rate - b.rate);
+  if (rates.length < 3) return null;
+  return rates[1]!.rate >= rates[0]!.rate * 1.05 ? rates[0]!.id : null;
 }

@@ -2,8 +2,9 @@ import { WifidogContinue } from "@/components/portal/wifidog-continue";
 import { PortalSite, TvPicker } from "@/components/portal/tv-picker";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   Bell,
@@ -57,6 +58,8 @@ import { PortalThemeFrame } from "@/components/portal/theme-frame";
 import { PortalTabsList } from "@/components/portal/tabs-list";
 import {
   PORTAL_THEMES,
+  bestValuePlanId,
+  themeVars,
   portalAccent,
   portalImageUrl,
   resolveThemeId,
@@ -393,7 +396,7 @@ function PortalPage() {
         backgroundUrl={backgroundUrl}
         welcomeText={
           data.portal?.welcome_text ??
-          "Connect to Wi-Fi — buy with M-Pesa, reconnect with your transaction code, or use an existing voucher."
+          "Get online in seconds: pay with M-Pesa or use a voucher code."
         }
         accent={primary}
       />
@@ -703,6 +706,8 @@ function BuyFlow({
     }
   }
 
+  const bestId = bestValuePlanId(packages);
+
   if (paymentId && checkoutRequestId)
     return (
       <PaymentWaiting
@@ -735,6 +740,7 @@ function BuyFlow({
         {packages.map((p) => (
           <PlanOption
             layout={layout}
+            badge={p.id === bestId ? "Best value" : null}
             key={p.id}
             theme={theme}
             plan={p}
@@ -753,7 +759,15 @@ function BuyFlow({
           setCheckoutOpen(open);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
+        <DialogContent
+          // The dialog renders in a portal outside the themed page, so it wears the theme itself.
+          data-portal-theme={theme.id}
+          className={cn(
+            "portal-root max-h-[90vh] overflow-y-auto rounded-2xl bg-background p-0 text-foreground sm:max-w-md",
+            theme.dark && "dark",
+          )}
+          style={themeVars(theme.id, primary) as CSSProperties}
+        >
           <DialogHeader className="border-b px-6 py-5 text-left">
             <div className="flex items-start gap-3">
               <span

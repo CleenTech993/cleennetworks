@@ -1,6 +1,5 @@
 import { Activity, RefreshCw, ShoppingBag, Ticket, Tv } from "lucide-react";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 
 const ITEMS = [
   ["buy", "Buy", ShoppingBag],
@@ -13,15 +12,15 @@ const ITEMS = [
 /** The portal's menu, shared by the live page and the console preview. */
 export function PortalTabsList({ voucherDisabled }: { voucherDisabled?: boolean }) {
   return (
-    <TabsList className="grid h-auto w-full grid-cols-5 gap-1 rounded-xl p-1">
+    <TabsList className="pt-tabs grid h-auto w-full grid-cols-5">
       {ITEMS.map(([value, label, Icon]) => (
         <TabsTrigger
           key={value}
           value={value}
           disabled={value === "voucher" && voucherDisabled}
-          className="min-h-14 min-w-0 flex-col gap-1 rounded-lg px-0.5 text-xs"
+          className="pt-tab min-h-[3.4rem] min-w-0 flex-col gap-1 px-0.5 text-[0.7rem]"
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
+          <Icon className="h-[1.15rem] w-[1.15rem]" aria-hidden="true" />
           {label}
         </TabsTrigger>
       ))}

@@ -3,7 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs } from "@/components/ui/tabs";
-import { PORTAL_THEMES, portalAccent, type PortalThemeId } from "@/lib/portal-themes";
+import {
+  PORTAL_THEMES,
+  bestValuePlanId,
+  portalAccent,
+  type PortalThemeId,
+} from "@/lib/portal-themes";
 import { planListClass, type PortalAnimation, type PortalLayout } from "@/lib/portal-options";
 import { PortalHeader } from "./header";
 import { PlanOption, type PortalPlan } from "./plan-option";
@@ -69,7 +74,10 @@ export function PortalPreview({
 }: PortalPreviewProps) {
   const theme = PORTAL_THEMES[themeId];
   const accent = portalAccent(themeId, brand);
-  const [picked, setPicked] = useState<string | null>(null);
+  const list = plans?.length ? plans : SAMPLE_PLANS;
+  const bestId = bestValuePlanId(list);
+  // Start with a plan chosen so the preview also shows the selected state.
+  const [picked, setPicked] = useState<string | null>(list[1]?.id ?? null);
 
   return (
     <PortalThemeFrame
@@ -84,10 +92,7 @@ export function PortalPreview({
         name={name}
         logoUrl={logoUrl}
         backgroundUrl={backgroundUrl}
-        welcomeText={
-          welcomeText ||
-          "Connect to Wi-Fi — buy with M-Pesa, reconnect with your transaction code, or use an existing voucher."
-        }
+        welcomeText={welcomeText || "Get online in seconds: pay with M-Pesa or use a voucher code."}
         accent={accent}
       />
       <div className={theme.sheet ? "pt-sheet pt-6" : undefined}>
@@ -97,9 +102,10 @@ export function PortalPreview({
               <PortalTabsList voucherDisabled={voucherDisabled} />
             </Tabs>
             <div className={`mt-4 ${planListClass(layout)}`}>
-              {(plans?.length ? plans : SAMPLE_PLANS).map((p) => (
+              {list.map((p) => (
                 <PlanOption
                   layout={layout}
+                  badge={p.id === bestId ? "Best value" : null}
                   key={p.id}
                   theme={theme}
                   plan={p}

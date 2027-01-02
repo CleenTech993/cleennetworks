@@ -1,3 +1,4 @@
+import { Check, Clock, Tv, Zap } from "lucide-react";
 import { formatDuration } from "@/lib/duration";
 import { formatSpeed } from "@/lib/pppoe";
 import { speedBars, type PortalThemeDef } from "@/lib/portal-themes";
@@ -22,14 +23,15 @@ interface PlanOptionProps {
   /** Brand fill colour (already adjusted for the theme). */
   accent: string;
   layout?: PortalLayout;
+  /** Small ribbon on the card, e.g. "Best value". */
+  badge?: string | null;
 }
 
-function SignalBars({ kbps, accent }: { kbps: number | null; accent: string }) {
+function SignalBars({ kbps }: { kbps: number | null }) {
   const n = speedBars(kbps);
   return (
     <span
       className="pt-bars shrink-0"
-      style={{ color: accent }}
       role="img"
       aria-label={n ? `Speed: ${n} of 4 bars` : "Speed not set"}
     >
@@ -43,58 +45,100 @@ function SignalBars({ kbps, accent }: { kbps: number | null; accent: string }) {
 const FOCUS =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background";
 
+function Price({ plan }: { plan: PortalPlan }) {
+  const amount = Number(plan.price).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return (
+    <span className="pt-plan__price">
+      <small>KES</small>
+      {amount}
+    </span>
+  );
+}
+
 /** One selectable plan. The markup differs per theme; the data and behaviour do not. */
-export function PlanOption({ theme, plan, selected, onSelect, accent, layout }: PlanOptionProps) {
-  const price = `KES ${Number(plan.price).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+export function PlanOption({
+  theme,
+  plan,
+  selected,
+  onSelect,
+  accent,
+  layout,
+  badge,
+}: PlanOptionProps) {
+  const priceText = `KES ${Number(plan.price).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   const duration = formatDuration(plan.duration_value, plan.duration_unit);
   const speed = plan.download_kbps ? formatSpeed(plan.download_kbps) : null;
-  const detail = [plan.kind === "hotspot_tv" ? "One phone + one TV" : null, duration, speed]
-    .filter(Boolean)
-    .join(" · ");
+  const isTv = plan.kind === "hotspot_tv";
+  const detail = [isTv ? "One phone + one TV" : null, duration, speed].filter(Boolean).join(" · ");
+  const press = { type: "button" as const, onClick: onSelect, "aria-pressed": selected };
 
-  if (layout === "grid" || layout === "compact")
+  const chips = (
+    <span className="pt-plan__meta">
+      {duration && (
+        <span className="pt-chip">
+          <Clock aria-hidden />
+          {duration}
+        </span>
+      )}
+      {speed && (
+        <span className="pt-chip">
+          <Zap aria-hidden />
+          {speed}
+        </span>
+      )}
+      {isTv && (
+        <span className="pt-chip">
+          <Tv aria-hidden />
+          Phone + TV
+        </span>
+      )}
+    </span>
+  );
+  const ribbon = badge ? <span className="pt-badge">{badge}</span> : null;
+  const sizeClass =
+    layout === "grid" ? "pt-plan--grid" : layout === "compact" ? "pt-plan--compact" : "";
+
+  // Grid and compact layouts are a chosen shape, so they use the same card in every theme.
+  if (layout === "grid" || layout === "compact" || theme.plan === "card") {
     return (
       <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={cn(
-          "pt-surface w-full rounded-xl border bg-card text-left text-card-foreground",
-          layout === "grid"
-            ? "flex flex-col gap-1 p-3"
-            : "flex items-center justify-between gap-3 px-3 py-2",
-          FOCUS,
-        )}
-        style={selected ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : undefined}
+        {...press}
+        aria-label={`${plan.name}, ${detail}, ${priceText}`}
+        className={cn("pt-plan", sizeClass, FOCUS)}
       >
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-semibold">{plan.name}</span>
-          <span className="block text-xs text-muted-foreground">{detail}</span>
+        {ribbon}
+        <span className="pt-plan__radio" aria-hidden>
+          <Check />
         </span>
-        <span
-          className={cn("shrink-0 font-bold tabular-nums", layout === "grid" && "mt-auto text-lg")}
-        >
-          {price}
+        <span className="pt-plan__main">
+          <span className="pt-plan__name">{plan.name}</span>
+          {chips}
         </span>
+        <Price plan={plan} />
       </button>
     );
-  const press = { type: "button" as const, onClick: onSelect, "aria-pressed": selected };
+  }
 
   switch (theme.plan) {
     case "ticket": {
       const unit = (plan.duration_unit ?? "").replace(/s$/, "");
       return (
         <button {...press} className={cn("pt-ticket", FOCUS)}>
+          {ribbon}
           <span className="pt-ticket__stub">
             <span className="pt-ticket__num">{plan.duration_value ?? "–"}</span>
             <span className="pt-ticket__unit">{plan.duration_value === 1 ? unit : `${unit}s`}</span>
           </span>
           <span className="pt-ticket__body">
-            <span className="min-w-0">
-              <span className="block break-words font-semibold">{plan.name}</span>
-              {speed && <span className="block text-xs text-muted-foreground">{speed}</span>}
+            <span className="pt-ticket__text">
+              <span className="pt-plan__name">{plan.name}</span>
+              {(speed || isTv) && (
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {[isTv ? "Phone + TV" : null, speed].filter(Boolean).join(" · ")}
+                </span>
+              )}
             </span>
-            <span className="pt-mono shrink-0 text-lg font-bold tabular-nums">{price}</span>
+            <Price plan={plan} />
           </span>
         </button>
       );
@@ -124,7 +168,9 @@ export function PlanOption({ theme, plan, selected, onSelect, accent, layout }: 
                 {detail}
               </span>
             </span>
-            <span className="pt-heading shrink-0 text-xl font-extrabold tabular-nums">{price}</span>
+            <span className="pt-heading shrink-0 text-xl font-extrabold tabular-nums">
+              {priceText}
+            </span>
           </span>
         </button>
       );
@@ -133,56 +179,34 @@ export function PlanOption({ theme, plan, selected, onSelect, accent, layout }: 
       return (
         <button {...press} className={cn("block w-full py-2 text-left", FOCUS)}>
           <span className="flex items-baseline gap-2">
-            <span className="pt-mono shrink-0" aria-hidden>
-              {selected ? "[x]" : "[ ]"}
-            </span>
+            <span className="pt-dot" data-on={selected ? "" : undefined} aria-hidden />
             <span className={cn("shrink-0", selected ? "font-bold" : "font-medium")}>
               {plan.name}
             </span>
             <span className="pt-leader" aria-hidden />
-            <span className="shrink-0 font-semibold tabular-nums">{price}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{priceText}</span>
           </span>
-          <span className="mt-0.5 block pl-9 text-xs text-muted-foreground">{detail}</span>
+          <span className="mt-0.5 block pl-6 text-xs text-muted-foreground">{detail}</span>
         </button>
       );
 
     case "bars":
-      return (
-        <button
-          {...press}
-          className={cn(
-            "pt-surface flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left transition",
-            FOCUS,
-          )}
-          style={selected ? { borderColor: accent, boxShadow: `0 0 0 1px ${accent}` } : undefined}
-        >
-          <SignalBars kbps={plan.download_kbps} accent={accent} />
-          <span className="min-w-0 flex-1">
-            <span className="block break-words font-medium">{plan.name}</span>
-            <span className="block text-xs text-muted-foreground">{detail}</span>
-          </span>
-          <span className="shrink-0 text-base font-semibold tabular-nums">{price}</span>
-        </button>
-      );
-
-    case "card":
     default:
       return (
         <button
           {...press}
-          className={cn(
-            "pt-surface block w-full rounded-xl border bg-card p-4 text-left transition",
-            FOCUS,
-          )}
-          style={selected ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}33` } : undefined}
+          aria-label={`${plan.name}, ${detail}, ${priceText}`}
+          className={cn("pt-plan", FOCUS)}
         >
-          <span className="flex items-center justify-between gap-3">
-            <span className="min-w-0">
-              <span className="block break-words font-medium">{plan.name}</span>
-              <span className="block text-xs text-muted-foreground">{detail}</span>
-            </span>
-            <span className="shrink-0 text-base font-semibold tabular-nums">{price}</span>
+          {ribbon}
+          <span className="pt-plan__lead">
+            <SignalBars kbps={plan.download_kbps} />
           </span>
+          <span className="pt-plan__main">
+            <span className="pt-plan__name">{plan.name}</span>
+            {chips}
+          </span>
+          <Price plan={plan} />
         </button>
       );
   }

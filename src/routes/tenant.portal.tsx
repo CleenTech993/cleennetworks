@@ -243,53 +243,67 @@ function PortalSettings() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="space-y-6">
-          {/* Quick Year-Round Portal Styles */}
-          <section className="rounded-xl border bg-card p-6 shadow-xs">
-            <div className="flex items-center gap-2 mb-2">
+          {/* Quick-start looks */}
+          <section className="rounded-2xl border bg-card p-5 shadow-xs">
+            <div className="mb-1 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" />
-              <h2 className="font-semibold text-base">Year-Round 1-Click Styles</h2>
+              <h2 className="text-base font-semibold">Quick start</h2>
             </div>
-            <p className="text-xs text-muted-foreground mb-4">
-              Choose a professional, modern, cafe, or guest design for everyday use. Selecting a
-              style saves it immediately; seasonal themes remain optional.
+            <p className="mb-4 text-xs text-muted-foreground">
+              One tap sets a design, a brand colour and a welcome line, and saves it. You can still
+              change anything below.
             </p>
-
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {PORTAL_STYLE_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  disabled={portalLoading || save.isPending}
-                  onClick={() => applyPortalStyle(preset)}
-                  className="flex items-center gap-3 rounded-lg border p-2.5 text-left hover:bg-muted/50 hover:border-primary/40 transition-all group"
-                >
-                  <div
-                    className="h-10 w-10 rounded-md shrink-0 border shadow-xs"
-                    style={{ backgroundColor: preset.color }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-xs text-foreground group-hover:text-primary transition-colors">
-                      {preset.name}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground truncate">{preset.theme}</p>
-                  </div>
-                  <Wand2 className="h-3.5 w-3.5 text-muted-foreground/60 group-hover:text-primary transition-colors" />
-                </button>
-              ))}
+              {PORTAL_STYLE_PRESETS.map((preset) => {
+                const active = form.theme === preset.theme && brand === preset.color;
+                return (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    disabled={portalLoading || save.isPending}
+                    onClick={() => applyPortalStyle(preset)}
+                    aria-pressed={active}
+                    className={`group flex items-center gap-3 rounded-xl border p-2.5 text-left transition-all hover:border-primary/50 hover:bg-muted/40 disabled:opacity-60 ${
+                      active ? "border-primary bg-primary/5 ring-1 ring-primary" : ""
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white shadow-sm ring-2 ring-white dark:ring-slate-900"
+                      style={{ backgroundColor: preset.color }}
+                    >
+                      {active ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Wand2 className="h-4 w-4 opacity-90" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">
+                        {preset.name}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {PORTAL_THEMES[preset.theme].name} design
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
           {/* Theme Picker */}
           <section className="rounded-xl border bg-card p-6 shadow-xs">
-            <h2 className="font-semibold text-base">Portal Design & Theme</h2>
+            <h2 className="font-semibold text-base">Choose a design</h2>
             <p className="mb-4 mt-1 text-xs text-muted-foreground">
-              Select a design style. Each theme formats the header, buttons, and voucher cards to
-              match your venue.
+              Every thumbnail is the real portal, shown in your brand colour. Each design changes
+              the header, plan cards, buttons and feel.
             </p>
             <ThemePicker
               value={form.theme}
               onChange={(theme) => setForm({ ...form, theme })}
               brand={brand}
+              name={tenant?.name}
             />
           </section>
 
@@ -381,6 +395,12 @@ function PortalSettings() {
             {/* Brand Color & Presets */}
             <div className="space-y-2">
               <Label className="text-sm font-medium">Brand Accent Colour</Label>
+              {PORTAL_THEMES[form.theme].ownPalette && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  {PORTAL_THEMES[form.theme].name} uses its own seasonal colours, so this colour
+                  shows on your other designs.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
                 {CURATED_PALETTES.map((p) => (
                   <button

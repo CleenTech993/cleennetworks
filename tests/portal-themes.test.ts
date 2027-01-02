@@ -3,10 +3,12 @@ import {
   PORTAL_THEME_IDS,
   PORTAL_THEMES,
   contrastRatio,
+  bestValuePlanId,
   ensureContrast,
   hueOf,
   mix,
   normalizeHex,
+  planMinutes,
   portalAccent,
   portalImageUrl,
   readableOn,
@@ -139,17 +141,66 @@ describe("themeVars", () => {
       }
     }
   });
-  it("classic changes only the accent, so existing portals keep their surfaces", () => {
-    expect(Object.keys(themeVars("classic", "#0ea5e9")).sort()).toEqual(
-      ["--pt-accent", "--pt-on-accent", "--primary", "--primary-foreground", "--ring"].sort(),
-    );
-    // The default blue keeps the white button text portals always had.
-    expect(themeVars("classic", "#0ea5e9")["--primary-foreground"]).toBe("#ffffff");
-    // A very light brand colour no longer gets unreadable white text.
-    expect(themeVars("classic", "#facc15")["--primary-foreground"]).not.toBe("#ffffff");
+  it("the default blue keeps a readable white button, light brands switch to dark text", () => {
+    const blue = themeVars("classic", "#0ea5e9");
+    // The accent is deepened just enough that white text passes AA (no hard-to-read white on sky blue).
+    expect(blue["--pt-on-accent"]).toBe("#ffffff");
+    expect(contrastRatio("#ffffff", blue["--pt-accent"]!)).toBeGreaterThanOrEqual(4.5);
+    // A very light brand colour keeps its colour and gets dark text instead.
+    const yellow = themeVars("classic", "#facc15");
+    expect(yellow["--pt-accent"]).toBe("#facc15");
+    expect(yellow["--pt-on-accent"]).not.toBe("#ffffff");
+  });
+  it("seasonal themes ship their own palette and ignore the brand colour", () => {
+    for (const id of PORTAL_THEME_IDS.filter((t) => PORTAL_THEMES[t].ownPalette)) {
+      expect(themeVars(id, "#0ea5e9")).toEqual(themeVars(id, "#e11d48"));
+    }
+    expect(PORTAL_THEME_IDS.filter((t) => PORTAL_THEMES[t].ownPalette).sort()).toEqual([
+      "celebration",
+      "festive",
+      "ramadan",
+      "safari",
+      "tropical",
+    ]);
+  });
+  it("every theme defines the accent tints and hero colours the new design uses", () => {
+    for (const id of PORTAL_THEME_IDS) {
+      const v = themeVars(id, "#2563eb");
+      for (const k of [
+        "--pt-accent-soft",
+        "--pt-accent-deep",
+        "--pt-accent-2",
+        "--pt-hero-from",
+        "--pt-hero-to",
+        "--pt-hero-glow",
+        "--pt-on-hero",
+      ])
+        expect(v[k], `${id} ${k}`).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+  it("text stays readable on the accent wash and white text stays readable on every hero", () => {
+    for (const id of PORTAL_THEME_IDS) {
+      for (const brand of BRANDS) {
+        const v = themeVars(id, brand);
+        const label = `${id} / ${brand}`;
+        expect(
+          contrastRatio(v["--foreground"]!, v["--pt-accent-soft"]!),
+          `${label} text on accent wash`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(v["--muted-foreground"]!, v["--pt-accent-soft"]!),
+          `${label} muted on accent wash`,
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const end of ["--pt-hero-from", "--pt-hero-to"])
+          expect(
+            contrastRatio(v["--pt-on-hero"]!, v[end]!),
+            `${label} white on ${end}`,
+          ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
   it("every theme keeps text readable for every brand colour (WCAG AA for body text)", () => {
-    for (const id of PORTAL_THEME_IDS.filter((t) => t !== "classic")) {
+    for (const id of PORTAL_THEME_IDS) {
       for (const brand of BRANDS) {
         const v = themeVars(id, brand);
         const label = `${id} / ${brand}`;
@@ -215,5 +266,59 @@ describe("plan formatting", () => {
     expect(formatDuration(3, "hours")).toBe("3 hours");
     expect(formatDuration(1, "day")).toBe("1 day");
     expect(formatDuration(null, "days")).toBe("");
+  });
+});
+
+describe("best value plan", () => {
+  const plan = (id: string, price: number, value: number, unit: string) => ({
+    id,
+    price,
+    duration_value: value,
+    duration_unit: unit,
+  });
+  it("converts plan lengths to minutes", () => {
+    expect(planMinutes(30, "minutes")).toBe(30);
+    expect(planMinutes(3, "hours")).toBe(180);
+    expect(planMinutes(1, "days")).toBe(1440);
+    expect(planMinutes(1, "weeks")).toBe(10080);
+    expect(planMinutes(null, "hours")).toBe(0);
+    expect(planMinutes(2, "fortnights")).toBe(0);
+  });
+  it("marks the plan with the clearly lowest price per minute", () => {
+    expect(
+      bestValuePlanId([
+        plan("a", 10, 30, "minutes"),
+        plan("b", 30, 3, "hours"),
+        plan("c", 100, 1, "days"),
+      ]),
+    ).toBe("c");
+  });
+  it("marks nothing when there are fewer than three plans", () => {
+    expect(bestValuePlanId([plan("a", 10, 30, "minutes"), plan("c", 100, 1, "days")])).toBeNull();
+  });
+  it("marks nothing when the top two are about equal, or lengths are unknown", () => {
+    expect(
+      bestValuePlanId([
+        plan("a", 60, 1, "hours"),
+        plan("b", 120, 2, "hours"),
+        plan("c", 250, 3, "hours"),
+      ]),
+    ).toBeNull();
+    expect(
+      bestValuePlanId([
+        { id: "a", price: 10, duration_value: null, duration_unit: null },
+        { id: "b", price: 20, duration_value: null, duration_unit: null },
+        { id: "c", price: 30, duration_value: null, duration_unit: null },
+      ]),
+    ).toBeNull();
+  });
+  it("accepts prices that arrive as strings", () => {
+    expect(
+      bestValuePlanId([
+        { ...plan("a", 0, 30, "minutes"), price: "10.00" },
+        { ...plan("b", 0, 3, "hours"), price: "30.00" },
+        { ...plan("c", 0, 1, "days"), price: "100.00" },
+      ]),
+    ).toBe("c");
   });
 });

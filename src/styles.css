@@ -161,69 +161,205 @@
 
 /* ==========================================================================
    Captive portal themes (see src/lib/portal-themes.ts)
-   The wrapper element sets colour variables; these rules add the few things variables
-   cannot express: shapes, outlines and the layout of each theme's plan list.
+   The wrapper element sets colour variables; these rules turn them into surfaces: a hero
+   with CSS-only artwork, plan cards, tabs, inputs and buttons. Nothing here downloads an
+   image, so a portal stays light on weak links.
    ========================================================================== */
-.portal-root { font-family: var(--pt-font-body, inherit); }
+.portal-root { font-family: var(--pt-font-body, inherit); -webkit-font-smoothing: antialiased; }
 .portal-root.dark { color-scheme: dark; }
 .portal-root:not(.dark) { color-scheme: light; }
 
 /* Text sitting directly on a background picture, which is always darkened. */
 .pt-on-photo .pt-bare-header, .pt-on-photo .pt-bare-text { color: #fff; }
 .pt-on-photo .pt-bare-header p, .pt-on-photo .pt-bare-text { color: rgb(255 255 255 / 0.85); }
-.portal-root .pt-heading { font-family: var(--pt-font-head, inherit); }
+.portal-root .pt-heading { font-family: var(--pt-font-head, inherit); letter-spacing: -0.012em; }
 .portal-root .pt-mono { font-family: var(--pt-font-mono, ui-monospace, monospace); }
 
-/* Wi-Fi signal bars (Midnight plans). */
+/* ---- Surfaces ------------------------------------------------------------------------ */
+.portal-root .pt-surface {
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 18px 40px -22px rgb(15 23 42 / 0.28);
+}
+.portal-root.dark .pt-surface {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 22px 44px -24px rgb(0 0 0 / 0.75);
+}
+
+/* ---- Hero (header) ------------------------------------------------------------------- */
+.pt-hero { position: relative; isolation: isolate; overflow: hidden; }
+.pt-hero::before, .pt-hero::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
+.pt-hero__inner { position: relative; }
+.pt-hero[data-tone="light"] {
+  background:
+    radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--pt-accent) 20%, transparent), transparent 62%),
+    radial-gradient(90% 90% at 0% 0%, color-mix(in srgb, var(--pt-accent-2) 22%, transparent), transparent 58%);
+}
+.pt-hero[data-tone="dark"] {
+  color: var(--pt-on-hero, #fff);
+  background: linear-gradient(155deg, var(--pt-hero-from), var(--pt-hero-to));
+  border-radius: 0 0 1.75rem 1.75rem;
+  box-shadow: 0 18px 40px -26px var(--pt-hero-from);
+}
+.pt-hero[data-tone="dark"] .pt-hero__welcome { color: rgb(255 255 255 / 0.84); }
+.pt-hero__title { font-size: 1.65rem; line-height: 1.12; font-weight: 700; }
+.pt-hero__welcome { margin-top: 0.5rem; font-size: 0.92rem; line-height: 1.5; max-width: 36ch; color: var(--muted-foreground); }
+.pt-hero[data-align="center"] .pt-hero__welcome { margin-inline: auto; }
+.pt-hero--overlap + div:not(.pt-sheet) > div { position: relative; z-index: 2; margin-top: -2.25rem; }
+
+.pt-logo {
+  width: 4rem; height: 4rem; flex: none; display: grid; place-items: center; overflow: hidden;
+  border-radius: 1.25rem; background: #fff; color: var(--pt-accent);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 16px 32px -14px rgb(0 0 0 / 0.5);
+}
+.pt-logo img { width: 100%; height: 100%; object-fit: contain; padding: 0.4rem; }
+.pt-logo--sm { width: 3rem; height: 3rem; border-radius: 1rem; }
+
+.pt-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.7rem; border-radius: 9999px;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.01em;
+  background: var(--pt-accent-soft); color: var(--foreground);
+  border: 1px solid color-mix(in srgb, var(--pt-accent) 28%, transparent);
+}
+.pt-pill svg { width: 0.8rem; height: 0.8rem; color: var(--pt-accent); }
+.pt-hero[data-tone="dark"] .pt-pill, .pt-hero[data-kind="photo"] .pt-pill {
+  background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.22);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.pt-hero[data-tone="dark"] .pt-pill svg, .pt-hero[data-kind="photo"] .pt-pill svg { color: var(--pt-hero-glow, #fff); }
+
+/* Photo hero: the ISP's picture, or a themed gradient when there is none. */
+.pt-hero[data-kind="photo"] { min-height: 15.5rem; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; background: linear-gradient(160deg, var(--pt-hero-from), var(--pt-hero-to)); }
+.pt-hero[data-kind="photo"] .pt-hero__shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.08) 72%); }
+.pt-hero[data-kind="photo"] .pt-hero__welcome { color: rgb(255 255 255 / 0.88); }
+
+/* Motifs: small pieces of artwork drawn with gradients only. */
+[data-motif="blobs"]::before { right: -5rem; top: -6rem; width: 17rem; height: 17rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent) 26%, transparent), transparent 70%); }
+[data-motif="blobs"]::after { left: -4rem; bottom: -7rem; width: 14rem; height: 14rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent-2) 24%, transparent), transparent 70%); }
+[data-motif="grid"]::before { inset: 0; background-image: linear-gradient(color-mix(in srgb, var(--pt-accent) 22%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--pt-accent) 22%, transparent) 1px, transparent 1px); background-size: 26px 26px; -webkit-mask-image: radial-gradient(90% 100% at 85% 0%, #000, transparent 72%); mask-image: radial-gradient(90% 100% at 85% 0%, #000, transparent 72%); }
+[data-motif="grid"]::after { right: -3rem; top: -3rem; width: 13rem; height: 13rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent) 38%, transparent), transparent 68%); }
+[data-motif="stars"]::before { inset: 0; background-image: radial-gradient(circle at 12% 28%, rgb(255 255 255 / 0.85) 0 1px, transparent 2px), radial-gradient(circle at 78% 18%, rgb(255 255 255 / 0.7) 0 1.5px, transparent 3px), radial-gradient(circle at 60% 70%, rgb(255 255 255 / 0.5) 0 1px, transparent 2px), radial-gradient(circle at 90% 62%, rgb(255 255 255 / 0.6) 0 1px, transparent 2px), radial-gradient(circle at 32% 78%, rgb(255 255 255 / 0.45) 0 1px, transparent 2px); }
+[data-motif="stars"]::after { right: -4rem; top: -5rem; width: 15rem; height: 15rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent) 30%, transparent), transparent 68%); }
+[data-motif="dust"]::before { right: -3rem; top: -4rem; width: 13rem; height: 13rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent-2) 34%, transparent), transparent 68%); }
+[data-motif="dust"]::after { left: -3rem; bottom: -5rem; width: 12rem; height: 12rem; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pt-accent) 16%, transparent), transparent 68%); }
+[data-motif="snow"]::before { inset: 0; background-image: radial-gradient(circle at 10% 20%, rgb(255 255 255 / 0.9) 0 2px, transparent 3px), radial-gradient(circle at 34% 64%, rgb(255 255 255 / 0.6) 0 1.5px, transparent 3px), radial-gradient(circle at 58% 16%, rgb(255 255 255 / 0.75) 0 2px, transparent 3px), radial-gradient(circle at 82% 52%, rgb(245 196 81 / 0.9) 0 2px, transparent 3px), radial-gradient(circle at 92% 14%, rgb(255 255 255 / 0.6) 0 1.5px, transparent 3px), radial-gradient(circle at 70% 82%, rgb(255 255 255 / 0.5) 0 1px, transparent 2px); }
+[data-motif="sparkle"]::before { inset: 0; background-image: radial-gradient(circle at 14% 30%, var(--pt-accent-2) 0 1.5px, transparent 3px), radial-gradient(circle at 40% 14%, var(--pt-accent) 0 2px, transparent 4px), radial-gradient(circle at 72% 26%, var(--pt-accent-2) 0 1px, transparent 2px), radial-gradient(circle at 88% 58%, var(--pt-accent) 0 2px, transparent 4px), radial-gradient(circle at 26% 74%, var(--pt-accent-2) 0 1px, transparent 2px); }
+[data-motif="sparkle"]::after { left: 12%; right: 12%; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--pt-accent), transparent); }
+[data-motif="sun"]::before { right: 1.5rem; top: 1.5rem; width: 4.75rem; height: 4.75rem; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff4c2, var(--pt-hero-glow)); box-shadow: 0 0 70px 18px color-mix(in srgb, var(--pt-hero-glow) 55%, transparent); }
+[data-motif="sun"]::after { left: -10%; right: -10%; bottom: -1.25rem; height: 3rem; border-radius: 50%; background: color-mix(in srgb, var(--pt-accent-2) 40%, transparent); filter: blur(2px); }
+[data-motif="crescent"]::before { right: 1.75rem; top: 1.5rem; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: radial-gradient(circle at 68% 36%, transparent 0 1.32rem, var(--pt-hero-glow) calc(1.32rem + 1px)); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--pt-hero-glow) 60%, transparent)); }
+[data-motif="crescent"]::after { inset: 0; background-image: radial-gradient(circle at 12% 24%, rgb(255 255 255 / 0.8) 0 1.5px, transparent 3px), radial-gradient(circle at 30% 60%, var(--pt-hero-glow) 0 1px, transparent 2px), radial-gradient(circle at 62% 20%, rgb(255 255 255 / 0.6) 0 1px, transparent 2px), radial-gradient(circle at 90% 70%, rgb(255 255 255 / 0.5) 0 1px, transparent 2px); }
+[data-motif="savanna"]::before { right: 1.5rem; bottom: 3.4rem; width: 4rem; height: 4rem; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff1c7, var(--pt-hero-glow)); box-shadow: 0 0 60px 14px color-mix(in srgb, var(--pt-hero-glow) 55%, transparent); }
+[data-motif="savanna"]::after { left: 0; right: 0; bottom: 0; height: 3.25rem; background: linear-gradient(to top, rgb(38 14 4 / 0.6), transparent); }
+
+/* ---- Tabs ---------------------------------------------------------------------------- */
+.portal-root .pt-tabs { container-type: inline-size; height: auto; gap: 0.25rem; padding: 0.3rem; border-radius: 1.1rem; background: var(--muted); }
+.portal-root .pt-tab { border-radius: 0.85rem; font-weight: 600; color: var(--muted-foreground); transition: background-color 0.15s, color 0.15s, box-shadow 0.15s; }
+.portal-root .pt-tab svg { opacity: 0.7; transition: color 0.15s, opacity 0.15s; }
+.portal-root .pt-tab[data-state="active"] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 6px 14px -6px rgb(15 23 42 / 0.22); }
+.portal-root.dark .pt-tab[data-state="active"] { box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 6px 14px -6px rgb(0 0 0 / 0.6); }
+.portal-root .pt-tab[data-state="active"] svg { opacity: 1; color: var(--pt-accent); }
+
+@container (max-width: 17.5rem) {
+  .portal-root .pt-tab { font-size: 0.62rem; letter-spacing: -0.02em; }
+}
+
+/* ---- Plans --------------------------------------------------------------------------- */
+.pt-plan {
+  position: relative; display: flex; align-items: center; gap: 0.85rem; width: 100%; text-align: left;
+  padding: 0.95rem 1rem; border-radius: calc(var(--radius) + 0.25rem);
+  background: var(--card); color: var(--card-foreground); border: 1.5px solid var(--border);
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s, transform 0.1s;
+}
+.pt-plan:hover { border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--border)); }
+.pt-plan:active { transform: scale(0.992); }
+.pt-plan[aria-pressed="true"] { border-color: var(--pt-accent); background: var(--pt-accent-soft); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 18%, transparent); }
+.pt-plan__radio { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; border: 2px solid color-mix(in srgb, var(--muted-foreground) 50%, transparent); color: var(--pt-on-accent); transition: background-color 0.15s, border-color 0.15s; }
+.pt-plan__radio svg { width: 0.8rem; height: 0.8rem; opacity: 0; transform: scale(0.5); transition: opacity 0.15s, transform 0.15s; }
+.pt-plan[aria-pressed="true"] .pt-plan__radio { background: var(--pt-accent); border-color: var(--pt-accent); }
+.pt-plan[aria-pressed="true"] .pt-plan__radio svg { opacity: 1; transform: none; }
+.pt-plan__lead { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 0.85rem; display: grid; place-items: center; background: var(--pt-accent-soft); color: var(--pt-accent); }
+.pt-plan[aria-pressed="true"] .pt-plan__lead { background: var(--pt-accent); color: var(--pt-on-accent); }
+.pt-plan__main { flex: 1; min-width: 0; }
+.pt-plan__name { display: block; font-weight: 650; font-size: 1rem; line-height: 1.25; overflow-wrap: break-word; }
+.pt-plan__meta { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.pt-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 600; background: var(--muted); color: var(--muted-foreground); }
+.pt-chip svg { width: 0.75rem; height: 0.75rem; }
+.pt-plan[aria-pressed="true"] .pt-chip { background: color-mix(in srgb, var(--pt-accent) 16%, transparent); color: var(--foreground); }
+.pt-plan__price { flex: none; text-align: right; font-size: 1.4rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; font-family: var(--pt-font-head, inherit); }
+.pt-plan__price small { margin-right: 0.22rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.05em; color: var(--muted-foreground); font-family: var(--pt-font-body, inherit); }
+.pt-badge { position: absolute; top: -0.6rem; right: 0.9rem; padding: 0.16rem 0.55rem; border-radius: 9999px; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; background: var(--pt-accent); color: var(--pt-on-accent); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--pt-accent) 70%, transparent); }
+.pt-plan--grid { flex-direction: column; align-items: stretch; gap: 0.7rem; padding: 0.9rem; }
+.pt-plan--grid .pt-plan__radio { position: absolute; top: 0.8rem; right: 0.8rem; }
+.pt-plan--grid .pt-plan__lead { width: 2.3rem; height: 2.3rem; }
+.pt-plan--grid .pt-plan__main { padding-right: 1.8rem; }
+[data-has-photo]::before, [data-has-photo]::after { display: none; }
+.pt-plan--grid .pt-plan__price { margin-top: auto; text-align: left; font-size: 1.3rem; }
+.pt-plan--compact { padding: 0.6rem 0.85rem; gap: 0.7rem; }
+.pt-plan--compact .pt-plan__meta { margin-top: 0.2rem; }
+.pt-plan--compact .pt-plan__price { font-size: 1.1rem; }
+
+/* Ticket: a voucher with a tinted stub, a dashed tear line and two notches. */
+.pt-ticket { position: relative; display: flex; width: 100%; text-align: left; background: var(--card); color: var(--card-foreground); border-radius: calc(var(--radius) + 0.1rem); border: 1.5px solid var(--border); transition: border-color 0.15s, box-shadow 0.15s; }
+.pt-ticket:hover { border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--border)); }
+.pt-ticket:focus-visible { outline: 3px solid color-mix(in srgb, var(--pt-accent) 55%, transparent); outline-offset: 2px; }
+.pt-ticket[aria-pressed="true"] { border-color: var(--pt-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 20%, transparent); }
+.pt-ticket__stub { position: relative; flex: none; width: 5.2rem; padding: 0.85rem 0.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: var(--pt-accent-soft); color: var(--foreground); border-radius: calc(var(--radius) - 0.05rem) 0 0 calc(var(--radius) - 0.05rem); border-right: 2px dashed color-mix(in srgb, var(--pt-accent) 45%, transparent); transition: background-color 0.15s, color 0.15s; }
+.pt-ticket[aria-pressed="true"] .pt-ticket__stub { background: var(--pt-accent); color: var(--pt-on-accent); border-right-color: color-mix(in srgb, var(--pt-on-accent) 55%, transparent); }
+.pt-ticket__stub::before, .pt-ticket__stub::after { content: ""; position: absolute; right: -0.58rem; width: 1rem; height: 1rem; border-radius: 9999px; background: var(--card); border: 1.5px solid var(--border); }
+.pt-ticket[aria-pressed="true"] .pt-ticket__stub::before, .pt-ticket[aria-pressed="true"] .pt-ticket__stub::after { border-color: var(--pt-accent); }
+.pt-ticket__stub::before { top: -0.6rem; clip-path: inset(50% 0 0 0); }
+.pt-ticket__stub::after { bottom: -0.6rem; clip-path: inset(0 0 50% 0); }
+.pt-ticket__num { font-size: 1.8rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; font-family: var(--pt-font-head, inherit); }
+.pt-ticket__unit { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.85; }
+.pt-ticket__body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; padding: 0.85rem 1rem; }
+.pt-ticket__text { flex: 1 1 6.5rem; min-width: 0; }
+.pt-ticket__body .pt-plan__price { margin-left: auto; }
+
+/* Block: flat colour, heavy outlines and hard, unblurred shadows. */
+[data-portal-theme="block"] .pt-surface { border-width: 2px; border-color: var(--pt-ink); box-shadow: 4px 4px 0 var(--pt-ink); }
+[data-portal-theme="block"] .pt-plan { border-width: 2px; border-color: var(--pt-ink); box-shadow: 3px 3px 0 var(--pt-ink); }
+[data-portal-theme="block"] .pt-plan[aria-pressed="true"] { background: var(--pt-accent); color: var(--pt-on-accent); box-shadow: 3px 3px 0 var(--pt-ink); }
+[data-portal-theme="block"] .pt-plan[aria-pressed="true"] .pt-plan__price small { color: inherit; }
+[data-portal-theme="block"] .pt-pill { border-width: 2px; border-color: var(--pt-ink); background: #fff; color: var(--pt-ink); }
+[data-portal-theme="block"] .pt-tabs { border: 2px solid var(--pt-ink); background: var(--card); padding: 3px; }
+[data-portal-theme="block"] .pt-tab[data-state="active"] { background: var(--pt-accent); color: var(--pt-on-accent); box-shadow: none; }
+[data-portal-theme="block"] .pt-tab[data-state="active"] svg { color: currentColor; }
+[data-portal-theme="block"] input { border-width: 2px; border-color: var(--pt-ink); background: var(--card); }
+[data-portal-theme="block"] button.pt-btn { border: 2px solid var(--pt-ink); box-shadow: 3px 3px 0 var(--pt-ink); background-image: none; }
+
+/* Venue / Tropical / Safari: content sheet overlapping the header picture. */
+.pt-sheet { position: relative; margin-top: -1.75rem; border-radius: 1.75rem 1.75rem 0 0; background: var(--background); box-shadow: 0 -18px 30px -24px rgb(0 0 0 / 0.45); }
+
+/* Lite: flat, dotted, no decoration. */
+[data-portal-theme="lite"] .pt-surface { border-style: dotted; border-width: 2px; background: transparent; box-shadow: none; }
+[data-portal-theme="lite"] .pt-tabs { background: transparent; border-bottom: 2px solid var(--foreground); border-radius: 0; padding: 0; }
+[data-portal-theme="lite"] .pt-tab { border-radius: 0; }
+[data-portal-theme="lite"] .pt-tab[data-state="active"] { background: var(--foreground); color: var(--background); box-shadow: none; }
+[data-portal-theme="lite"] .pt-tab[data-state="active"] svg { color: currentColor; }
+[data-portal-theme="lite"] .pt-btn { background-image: none; box-shadow: none; }
+.pt-leader { flex: 1; min-width: 1rem; align-self: end; margin-bottom: 0.3rem; border-bottom: 2px dotted currentColor; opacity: 0.45; }
+.pt-dot { flex: none; width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid currentColor; display: inline-block; align-self: center; }
+.pt-dot[data-on] { background: currentColor; box-shadow: inset 0 0 0 2px var(--background); }
+
+/* Wi-Fi signal bars (Midnight, Neon and Safari plans). */
 .pt-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 1.1rem; }
-.pt-bars > i { display: block; width: 4px; border-radius: 1px; background: currentColor; opacity: 0.22; }
+.pt-bars > i { display: block; width: 4px; border-radius: 1px; background: currentColor; opacity: 0.25; }
 .pt-bars > i:nth-child(1) { height: 28%; }
 .pt-bars > i:nth-child(2) { height: 52%; }
 .pt-bars > i:nth-child(3) { height: 76%; }
 .pt-bars > i:nth-child(4) { height: 100%; }
 .pt-bars > i[data-on] { opacity: 1; }
 
-/* Ticket: a coloured stub, a dashed tear line and two notches cut into the page colour. */
-.pt-ticket {
-  position: relative; display: flex; width: 100%; text-align: left;
-  background: var(--card); color: var(--card-foreground);
-  border-radius: var(--radius); box-shadow: 0 1px 0 color-mix(in srgb, var(--pt-accent) 25%, transparent);
-}
-.pt-ticket:focus-visible { outline: 3px solid var(--foreground); outline-offset: 3px; }
-.pt-ticket[aria-pressed="true"] { outline: 3px solid var(--foreground); outline-offset: 3px; }
-.pt-ticket__stub {
-  position: relative; flex: none; width: 6.5rem; padding: 0.85rem 0.5rem;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem;
-  background: var(--pt-accent); color: var(--pt-on-accent);
-  border-radius: var(--radius) 0 0 var(--radius);
-  border-right: 2px dashed color-mix(in srgb, var(--pt-on-accent) 55%, transparent);
-}
-.pt-ticket__stub::before, .pt-ticket__stub::after {
-  content: ""; position: absolute; right: -0.45rem; width: 0.9rem; height: 0.9rem;
-  border-radius: 9999px; background: var(--background);
-}
-.pt-ticket__stub::before { top: -0.45rem; }
-.pt-ticket__stub::after { bottom: -0.45rem; }
-.pt-ticket__num { font-size: 1.85rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pt-ticket__unit { font-size: 0.8rem; font-weight: 600; }
-.pt-ticket__body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.85rem 1rem; }
+/* Neon: a soft glow on the chosen plan and the main button. */
+[data-portal-theme="neon"] .pt-plan[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--pt-accent), 0 0 28px -6px color-mix(in srgb, var(--pt-accent) 70%, transparent); }
+[data-portal-theme="neon"] .pt-btn { box-shadow: 0 0 26px -6px color-mix(in srgb, var(--pt-accent) 75%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.3); }
 
-/* Block: heavy outlines and hard, unblurred shadows. */
-[data-portal-theme="block"] .pt-surface { border-width: 2px; border-color: var(--pt-ink); box-shadow: 3px 3px 0 var(--pt-ink); }
-[data-portal-theme="block"] [role="tablist"] { border: 2px solid var(--pt-ink); background: var(--card); padding: 3px; height: auto; }
-[data-portal-theme="block"] [role="tab"][data-state="active"] { background: var(--pt-accent); color: var(--pt-on-accent); box-shadow: none; }
-[data-portal-theme="block"] input, [data-portal-theme="block"] button[role="combobox"] { border-width: 2px; background: var(--card); }
-[data-portal-theme="block"] button.pt-btn { border: 2px solid var(--pt-ink); box-shadow: 3px 3px 0 var(--pt-ink); }
-
-/* Venue: content sheet overlapping the header photo. */
-.pt-sheet { position: relative; margin-top: -1.75rem; border-radius: 1.5rem 1.5rem 0 0; background: var(--background); }
-
-/* Lite: flat, dotted, no decoration. */
-[data-portal-theme="lite"] .pt-surface { border-style: dotted; border-width: 2px; background: transparent; box-shadow: none; }
-[data-portal-theme="lite"] [role="tablist"] { background: transparent; border-bottom: 2px solid var(--foreground); border-radius: 0; padding: 0; }
-[data-portal-theme="lite"] [role="tab"] { border-radius: 0; }
-[data-portal-theme="lite"] [role="tab"][data-state="active"] { background: var(--foreground); color: var(--background); box-shadow: none; }
-.pt-leader { flex: 1; min-width: 1rem; align-self: end; margin-bottom: 0.3rem; border-bottom: 2px dotted currentColor; opacity: 0.45; }
+/* ---- Forms and buttons --------------------------------------------------------------- */
+.portal-root input:not([type="checkbox"]):not([type="radio"]) { height: 3rem; border-radius: calc(var(--radius) - 0.1rem); background: var(--card); border: 1.5px solid var(--input); font-size: 1rem; transition: border-color 0.15s, box-shadow 0.15s; }
+.portal-root input:not([type="checkbox"]):not([type="radio"]):focus-visible { outline: none; border-color: var(--pt-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pt-accent) 22%, transparent); }
+.portal-root .pt-btn { height: 3.15rem; border-radius: calc(var(--radius) - 0.05rem); font-size: 1rem; font-weight: 650; color: var(--pt-on-accent); background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0)); box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--pt-accent) 85%, transparent), inset 0 1px 0 rgb(255 255 255 / 0.25); transition: transform 0.1s, filter 0.15s; }
+.portal-root .pt-btn:hover:not(:disabled) { filter: brightness(1.05); }
+.portal-root .pt-btn:active:not(:disabled) { transform: translateY(1px); }
+.portal-root .pt-btn:disabled { box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .portal-root * { transition: none !important; animation: none !important; }

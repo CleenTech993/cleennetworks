@@ -1,4 +1,4 @@
-import { Wifi } from "lucide-react";
+import { ShieldCheck, Wifi } from "lucide-react";
 import { safeImageUrl, type PortalThemeDef } from "@/lib/portal-themes";
 
 interface HeaderProps {
@@ -10,6 +10,9 @@ interface HeaderProps {
   /** Brand fill colour (already adjusted for the theme). */
   accent: string;
 }
+
+/** Themes whose header is a dark gradient band (the rest sit on a soft tinted backdrop). */
+const DARK_BAND = new Set(["corporate", "neon", "midnight", "festive", "celebration", "ramadan"]);
 
 /** Top of the captive portal. One variant per theme. */
 export function PortalHeader({
@@ -23,34 +26,42 @@ export function PortalHeader({
   const logo = theme.usesImages ? safeImageUrl(logoUrl) : null;
   const photo = theme.usesImages ? safeImageUrl(backgroundUrl) : null;
   const welcome = welcomeText || "Choose a plan to get online.";
+  const dark = DARK_BAND.has(theme.id);
 
-  const mark = (cls: string) =>
-    logo ? (
-      <img src={logo} alt={name} className={cls} />
-    ) : (
-      <div
-        className={`grid place-items-center ${cls}`}
-        style={{ backgroundColor: `${accent}22`, color: accent }}
-      >
-        <Wifi className="h-1/2 w-1/2" aria-hidden />
-      </div>
-    );
+  const mark = (small?: boolean) => (
+    <div className={`pt-logo${small ? " pt-logo--sm" : ""}`}>
+      {logo ? <img src={logo} alt={name} /> : <Wifi className="h-1/2 w-1/2" aria-hidden />}
+    </div>
+  );
+  const pill = (
+    <span className="pt-pill">
+      <ShieldCheck aria-hidden />
+      Pay securely with M-Pesa
+    </span>
+  );
 
   switch (theme.header) {
     case "left":
       return (
-        <header className="pt-bare-header mx-auto max-w-md px-4 pb-6 pt-10">
-          <div className="flex items-center gap-3">
-            {mark("h-11 w-11 shrink-0 rounded-lg object-contain")}
-            <h1 className="pt-heading text-2xl font-semibold tracking-tight">{name}</h1>
+        <header
+          className="pt-bare-header pt-hero pt-hero--overlap"
+          data-kind="left"
+          data-tone={dark ? "dark" : "light"}
+          data-motif={theme.motif}
+          data-align="left"
+        >
+          <div className="pt-hero__inner mx-auto max-w-xl px-4 pb-16 pt-9">
+            <div className="flex items-center gap-3">
+              {mark(true)}
+              <div className="min-w-0">
+                <h1 className="pt-heading pt-hero__title !mt-0 !text-[1.4rem] break-words">
+                  {name}
+                </h1>
+              </div>
+            </div>
+            <p className="pt-hero__welcome">{welcome}</p>
+            <div className="mt-4">{pill}</div>
           </div>
-          <p className="mt-3 max-w-[34ch] text-sm leading-relaxed text-muted-foreground">
-            {welcome}
-          </p>
-          <div
-            className="mt-5 h-px w-full"
-            style={{ background: `linear-gradient(90deg, ${accent}, transparent)` }}
-          />
         </header>
       );
 
@@ -64,7 +75,7 @@ export function PortalHeader({
             borderColor: "var(--pt-ink)",
           }}
         >
-          <div className="mx-auto max-w-md">
+          <div className="mx-auto max-w-xl">
             <div className="flex items-center gap-3">
               {logo ? (
                 <img
@@ -86,40 +97,34 @@ export function PortalHeader({
     case "photo":
       return (
         <header
-          className="relative h-64 w-full overflow-hidden"
-          style={{ backgroundColor: accent }}
+          className="pt-hero"
+          data-kind="photo"
+          data-tone="dark"
+          data-motif={theme.motif}
+          data-has-photo={photo ? "" : undefined}
         >
           {photo && (
             <img
               src={photo}
               alt=""
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 -z-10 h-full w-full object-cover"
               loading="eager"
             />
           )}
-          <div
-            className="absolute inset-0"
-            style={{
-              background: "linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.12) 70%)",
-            }}
-          />
-          <div className="relative mx-auto flex h-full max-w-md flex-col justify-end px-4 pb-10 text-white">
-            {logo && (
-              <img
-                src={logo}
-                alt=""
-                className="mb-3 h-10 w-10 rounded-md bg-white object-contain p-1"
-              />
-            )}
-            <h1 className="pt-heading text-3xl font-bold leading-tight">{name}</h1>
-            <p className="mt-1 max-w-[34ch] text-sm leading-relaxed text-white/90">{welcome}</p>
+          <div className="pt-hero__shade" />
+          <div className="pt-hero__inner mx-auto w-full max-w-xl px-4 pb-11 pt-14">
+            <div className="flex items-end gap-3">
+              {(logo || !photo) && mark(true)}
+              <h1 className="pt-heading pt-hero__title !mt-0 break-words">{name}</h1>
+            </div>
+            <p className="pt-hero__welcome">{welcome}</p>
           </div>
         </header>
       );
 
     case "plain":
       return (
-        <header className="pt-bare-header mx-auto max-w-md px-4 pb-4 pt-8">
+        <header className="pt-bare-header mx-auto max-w-xl px-4 pb-4 pt-8">
           <h1 className="pt-heading text-xl font-bold">{name}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{welcome}</p>
           <div
@@ -131,13 +136,21 @@ export function PortalHeader({
 
     case "centered":
     default:
-      // Classic, Ticket, Cafe and Custom: a compact brand bar.
       return (
-        <header className="pt-bare-header mx-auto flex max-w-xl items-center gap-3 px-4 py-6">
-          {mark("h-12 w-12 shrink-0 rounded-xl object-contain")}
-          <div className="min-w-0">
-            <h1 className="pt-heading text-xl font-bold leading-tight">{name}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">{welcome}</p>
+        <header
+          className={`pt-bare-header pt-hero${dark ? " pt-hero--overlap" : ""}`}
+          data-kind="centered"
+          data-tone={dark ? "dark" : "light"}
+          data-motif={theme.motif}
+          data-align="center"
+        >
+          <div
+            className={`pt-hero__inner mx-auto flex max-w-xl flex-col items-center px-4 text-center ${dark ? "pb-16 pt-9" : "pb-6 pt-9"}`}
+          >
+            {mark()}
+            <h1 className="pt-heading pt-hero__title mt-4 break-words">{name}</h1>
+            <p className="pt-hero__welcome">{welcome}</p>
+            <div className="mt-4">{pill}</div>
           </div>
         </header>
       );
