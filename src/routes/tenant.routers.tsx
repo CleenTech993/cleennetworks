@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { DevicePortalUrl, SetupGuide } from "@/components/setup-guide";
 import { UnifiSetup } from "@/components/unifi-setup";
+import { WanFailover } from "@/components/wan-failover";
 import { PageHeader, EmptyState, StatCard } from "@/components/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -866,6 +867,8 @@ function RoutersPage() {
                       </span>
                     </div>
                   </div>
+
+                  {r.vendor === "mikrotik" && <WanFailover routerId={r.id} />}
 
                   {/* Provisioning command drawer */}
                   {r.vendor === "mikrotik" &&

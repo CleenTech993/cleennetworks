@@ -32,6 +32,8 @@ export type RscInput = {
   marker: string;
   /** Defaults to 6. */
   ros?: RosVersion;
+  /** Backup internet port; it must not join the customer bridge. */
+  wan2?: string | null;
 };
 
 const IFACES_SCRIPT = (url: string) => `
@@ -146,7 +148,10 @@ ${buildChainAgentLines(p.chainUrl).join("\n")}
 # so even if this is the point where the connection drops, the router is fully configured.
 # A port that is already in the bridge is left alone (removing and re-adding it would drop its link).
 :log info "NetGrid: moving LAN ports into the hotspot bridge"
-:foreach p in={"ether2";"ether3";"ether4";"ether5";"wlan1";"wlan2";"wifi1";"wifi2"} do={
+:foreach p in={${["ether2", "ether3", "ether4", "ether5", "wlan1", "wlan2", "wifi1", "wifi2"]
+    .filter((name) => name !== p.wan2)
+    .map((name) => `"${name}"`)
+    .join(";")}} do={
   :do {
     :if ([:len [/interface find where name=$p]] > 0) do={
       :if ([:len [/interface bridge port find where interface=$p bridge=netgrid-lan]] = 0) do={

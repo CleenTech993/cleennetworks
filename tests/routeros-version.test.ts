@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { buildHeartbeatLines } from "./router-agents";
-import { mikrotikProvisionCommand } from "./router-provisioning";
+import { buildHeartbeatLines } from "../src/lib/router-agents";
+import { mikrotikProvisionCommand } from "../src/lib/router-provisioning";
 const url = "https://example.com/api/public/router/heartbeat/abc";
 it("keeps version 6 unchanged and adapts version 7", () => {
   const v6 = buildHeartbeatLines(url).join("\n");

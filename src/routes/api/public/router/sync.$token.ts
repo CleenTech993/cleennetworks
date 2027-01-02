@@ -20,6 +20,7 @@ import {
   buildSchedulerLines,
   shortHash,
 } from "@/lib/routeros-script";
+import { buildWanFailoverLines, toWan2Port } from "@/lib/wan-failover";
 import { rosVersionFrom } from "@/lib/router-provisioning";
 import { buildPppoeAgentLines } from "@/lib/pppoe-sessions";
 import { buildChainAgentLines } from "@/lib/router-chain";
@@ -395,6 +396,13 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             : customers;
 
         const host = appHost(getRequestHost());
+        // Read on its own, so a missing migration only skips failover.
+        const { data: wanRow, error: wanError } = await supabaseAdmin
+          .from("routers")
+          .select("wan2_interface")
+          .eq("id", router.id)
+          .maybeSingle();
+        const wan2 = toWan2Port(wanRow?.wan2_interface);
         const lines: string[] = [
           "# NetGrid sync",
           // Every installer below writes to the router ONLY when something differs from what is there.
@@ -545,8 +553,10 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
             : buildTetherLines(routerRow.block_tethering !== false)),
         );
 
+        lines.push(...(wanError ? skipped("failover", wanError) : buildWanFailoverLines(wan2)));
+
         // Restrict common explicit SSH and VPN protocols for managed customer address pools.
-        lines.push(...buildCustomerEgressFilterLines());
+        lines.push(...buildCustomerEgressFilterLines(wan2));
 
         // Keep customers signed in: RouterOS removes idle hotspot hosts unless the timeout is none.
         // Customers experienced this as "the router keeps logging me out" and re-entering the

@@ -261,7 +261,9 @@ function buildHotspotMacAuthLines(profiles: Map<string, HotspotProfile>): string
   if (!macs.length) return lines;
 
   // Only written when the hotspot profile is not already set up for MAC login.
-  lines.unshift(...buildHotspotMacLoginLines("NetGrid: MAC reconnect authentication could not be enabled"));
+  lines.unshift(
+    ...buildHotspotMacLoginLines("NetGrid: MAC reconnect authentication could not be enabled"),
+  );
   for (const [mac, profile] of profiles) {
     lines.push(
       buildMacUserLines({
@@ -369,7 +371,7 @@ export function buildHotspotSuspendLines(): string[] {
 }
 
 /** Blocks common explicit customer SSH/VPN egress on NetGrid's managed customer subnets. */
-export function buildCustomerEgressFilterLines(): string[] {
+export function buildCustomerEgressFilterLines(wan2: string | null = null): string[] {
   const subnets = [
     { name: "hotspot", address: "10.5.50.0/24" },
     { name: "pppoe", address: "10.10.0.0/24" },
@@ -380,11 +382,15 @@ export function buildCustomerEgressFilterLines(): string[] {
     `add chain=forward src-address=${address} out-interface=ether1 protocol=gre action=drop place-before=0 comment="netgrid-egress-gre-${name} __TAG__"`,
     `add chain=forward src-address=${address} out-interface=ether1 protocol=ipsec-esp action=drop place-before=0 comment="netgrid-egress-esp-${name} __TAG__"`,
   ]);
+  // The same restrictions apply on the backup link.
+  const all = wan2
+    ? [...adds, ...adds.map((a) => a.replace("out-interface=ether1", `out-interface=${wan2}`))]
+    : adds;
   // Rewritten only when the rule set itself changes, not on every sync.
   return buildManagedBlockLines({
     menu: "/ip firewall filter",
     prefix: "netgrid-egress-",
-    adds,
+    adds: all,
     failure: "NetGrid: customer tunnel restriction failed",
   });
 }
@@ -399,7 +405,9 @@ export function buildBlockLines(macs: string[]): string[] {
       (m) =>
         `add mac-address=${m} type=blocked server=netgrid-hs comment="${BLOCK_COMMENT} __TAG__"`,
     ),
-    after: list.map((m) => `:do { /ip hotspot active remove [find where mac-address=${m}] } on-error={}`),
+    after: list.map(
+      (m) => `:do { /ip hotspot active remove [find where mac-address=${m}] } on-error={}`,
+    ),
     failure: "NetGrid: blocked device list could not be applied",
   });
 }

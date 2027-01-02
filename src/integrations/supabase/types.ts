@@ -3164,6 +3164,7 @@ export type Database = {
       };
       routers: {
         Row: {
+          wan2_interface: string | null;
           architecture: string | null;
           auto_chain_discovery: boolean;
           auto_discovered: boolean;
@@ -3219,6 +3220,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          wan2_interface?: string | null;
           architecture?: string | null;
           auto_chain_discovery?: boolean;
           auto_discovered?: boolean;
@@ -3273,6 +3275,7 @@ export type Database = {
           wireless_clients_count?: number;
         };
         Update: {
+          wan2_interface?: string | null;
           architecture?: string | null;
           auto_chain_discovery?: boolean;
           auto_discovered?: boolean;

@@ -5,6 +5,7 @@ import { appHost } from "@/lib/app-host.server";
 import { loginPageMarker } from "@/lib/hotspot-login.server";
 import { authenticateBootstrap, isMissingSchema, issueDeviceToken } from "@/lib/router-auth.server";
 import { rosVersionFrom } from "@/lib/router-provisioning";
+import { toWan2Port } from "@/lib/wan-failover";
 import { buildRsc } from "@/lib/router-rsc.server";
 import { tooManyRequests } from "@/lib/rate-limit.server";
 
@@ -85,6 +86,12 @@ export const Route = createFileRoute("/api/public/provision/$token/router.rsc")(
           })
           .eq("id", router.id);
 
+        const { data: wanRow } = await supabaseAdmin
+          .from("routers")
+          .select("wan2_interface")
+          .eq("id", router.id)
+          .maybeSingle();
+
         const rsc = buildRsc({
           tenantName: tenant.name ?? "ISP",
           portalUrl,
@@ -96,6 +103,7 @@ export const Route = createFileRoute("/api/public/provision/$token/router.rsc")(
           loginUrl,
           marker,
           ros,
+          wan2: toWan2Port(wanRow?.wan2_interface),
         });
 
         return new Response(rsc, {
