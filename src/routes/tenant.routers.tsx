@@ -48,7 +48,11 @@ import { buildOmadaPortalUrl, type DeviceVendor } from "@/lib/device-management"
 import { type ChainNodeRole, type ChainVendor, wouldCreateChainCycle } from "@/lib/router-chain";
 import { normalizeMac } from "@/lib/tv";
 import { appOrigin } from "@/lib/app-origin";
-import { mikrotikProvisionCommand } from "@/lib/router-provisioning";
+import {
+  mikrotikProvisionCommand,
+  rosVersionFrom,
+  type RosVersion,
+} from "@/lib/router-provisioning";
 import { logAudit } from "@/lib/audit";
 import {
   getOmadaIntegrationStatus,
@@ -210,6 +214,7 @@ function RoutersPage() {
   });
 
   const [showCmd, setShowCmd] = useState<Record<string, boolean>>({});
+  const [rosChoice, setRosChoice] = useState<Record<string, RosVersion>>({});
   const delRouter = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("routers").delete().eq("id", id);
@@ -255,9 +260,14 @@ function RoutersPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  function provisionCommand(token: string) {
+  /** The tenant's pick, else the version the router last reported. */
+  function rosFor(router: { id: string; routeros_version?: string | null }): RosVersion {
+    return rosChoice[router.id] ?? rosVersionFrom(router.routeros_version);
+  }
+
+  function provisionCommand(token: string, ros: RosVersion) {
     const base = typeof window !== "undefined" ? appOrigin(window.location.origin) : "";
-    return mikrotikProvisionCommand(base, token);
+    return mikrotikProvisionCommand(base, token, ros);
   }
 
   function omadaPortalUrl(routerId: string) {
@@ -873,23 +883,52 @@ function RoutersPage() {
                               router up again.
                             </p>
                           ) : (
-                            <div className="flex items-start justify-between gap-3">
-                              <code className="break-all">
-                                {provisionCommand(r.provision_token)}
-                              </code>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(
-                                    provisionCommand(r.provision_token!),
-                                  );
-                                  toast.success("Copied");
-                                }}
-                              >
-                                <Copy className="h-3 w-3" />
-                              </Button>
-                            </div>
+                            <>
+                              <div className="mb-3 font-sans">
+                                <label className="flex items-center gap-2 text-xs">
+                                  RouterOS version on this router
+                                  <select
+                                    value={rosFor(r)}
+                                    onChange={(event) =>
+                                      setRosChoice((current) => ({
+                                        ...current,
+                                        [r.id]: event.target.value === "7" ? 7 : 6,
+                                      }))
+                                    }
+                                    className="h-8 rounded-md border border-input bg-background px-2"
+                                  >
+                                    <option value={6}>Version 6</option>
+                                    <option value={7}>Version 7</option>
+                                  </select>
+                                </label>
+                                {rosFor(r) === 7 && (
+                                  <p className="mt-2 text-[11px] text-muted-foreground">
+                                    First run <code>/system device-mode print</code>. If hotspot,
+                                    fetch or scheduler shows “no”, run{" "}
+                                    <code>/system device-mode update mode=advanced</code>, then
+                                    press the router’s reset or mode button, or unplug it, within 5
+                                    minutes.
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-start justify-between gap-3">
+                                <code className="break-all">
+                                  {provisionCommand(r.provision_token, rosFor(r))}
+                                </code>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(
+                                      provisionCommand(r.provision_token!, rosFor(r)),
+                                    );
+                                    toast.success("Copied");
+                                  }}
+                                >
+                                  <Copy className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </>
                           )}
                           <p className="mt-2 font-sans text-[10px] text-muted-foreground">
                             {expired

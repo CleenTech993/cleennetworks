@@ -20,6 +20,7 @@ import {
   buildSchedulerLines,
   shortHash,
 } from "@/lib/routeros-script";
+import { rosVersionFrom } from "@/lib/router-provisioning";
 import { buildPppoeAgentLines } from "@/lib/pppoe-sessions";
 import { buildChainAgentLines } from "@/lib/router-chain";
 import {
@@ -402,7 +403,10 @@ export const Route = createFileRoute("/api/public/router/sync/$token")({
           ...buildSchedulerLines("netgrid-sync", "5m", "netgrid-sync"),
           ...buildWanScriptLines(),
           ...buildSchedulerLines("netgrid-wan", "1m", "netgrid-wan"),
-          ...buildHeartbeatLines(`https://${host}/api/public/router/heartbeat/${params.token}`),
+          ...buildHeartbeatLines(
+            `https://${host}/api/public/router/heartbeat/${params.token}`,
+            rosVersionFrom(new URL(request.url).searchParams.get("ros")),
+          ),
           ...buildVoucherSyncLines(
             `https://${host}/api/public/router/sync/${params.token}?vouchers=1`,
           ),

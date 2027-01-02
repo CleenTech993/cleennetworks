@@ -2,6 +2,7 @@
 // They used to be written out twice (once in the provisioning script, once in the sync script), so a
 // fix to one never reached the other. Both now come from here. Pure functions (no env / DB access).
 
+import type { RosVersion } from "./router-provisioning";
 import { buildSchedulerLines, buildScriptInstallLines } from "./routeros-script";
 
 // Plain "$" (not "\$"): inside a braced script source that is how RouterOS wants variables written.
@@ -54,9 +55,19 @@ export function buildWanScriptLines(): string[] {
 const HTTPS_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/api\/public\/router\/[A-Za-z0-9/_?=&-]+$/;
 
 /** Heartbeat script + its 1 minute scheduler; rewritten on the router only when its text changes. */
-export function buildHeartbeatLines(callbackUrl: string): string[] {
+export function buildHeartbeatLines(callbackUrl: string, ros: RosVersion = 6): string[] {
   if (!HTTPS_URL.test(callbackUrl)) return [];
-  const source = HEARTBEAT_SCRIPT.replace("__URL__", callbackUrl)
+  // RouterOS 7 may have only one of the wireless menus. Naming a missing menu stops the whole
+  // script from loading, so on 7 each is parsed at run time, where the error can be caught.
+  const script =
+    ros === 7
+      ? HEARTBEAT_SCRIPT.replace(
+          /\[:len \[\/interface (wireless|wifi) registration-table find\]\]/g,
+          (_, menu) => `[[:parse ":return [:len [/interface ${menu} registration-table find]]"]]`,
+        )
+      : HEARTBEAT_SCRIPT;
+  const source = script
+    .replace("__URL__", callbackUrl)
     .split("\n")
     .filter((line) => line.length > 0)
     .join("\n");

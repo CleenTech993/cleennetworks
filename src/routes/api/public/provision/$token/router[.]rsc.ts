@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { appHost } from "@/lib/app-host.server";
 import { loginPageMarker } from "@/lib/hotspot-login.server";
 import { authenticateBootstrap, isMissingSchema, issueDeviceToken } from "@/lib/router-auth.server";
+import { rosVersionFrom } from "@/lib/router-provisioning";
 import { buildRsc } from "@/lib/router-rsc.server";
 import { tooManyRequests } from "@/lib/rate-limit.server";
 
@@ -72,6 +73,7 @@ export const Route = createFileRoute("/api/public/provision/$token/router.rsc")(
         const callbackUrl = `https://${host}/api/public/router/heartbeat/${token}`;
         const loginUrl = `https://${host}/api/public/provision/${token}/login.html`;
         const marker = loginPageMarker({ portalUrl, routerId: router.id });
+        const ros = rosVersionFrom(new URL(request.url).searchParams.get("ros"));
 
         // Mark online on first fetch
         await supabaseAdmin
@@ -88,11 +90,12 @@ export const Route = createFileRoute("/api/public/provision/$token/router.rsc")(
           portalUrl,
           callbackUrl,
           interfacesUrl: `https://${host}/api/public/router/interfaces/${token}`,
-          syncUrl: `https://${host}/api/public/router/sync/${token}`,
+          syncUrl: `https://${host}/api/public/router/sync/${token}${ros === 7 ? "?ros=7" : ""}`,
           voucherSyncUrl: `https://${host}/api/public/router/sync/${token}?vouchers=1`,
           chainUrl: `https://${host}/api/public/router/chain/${token}`,
           loginUrl,
           marker,
+          ros,
         });
 
         return new Response(rsc, {

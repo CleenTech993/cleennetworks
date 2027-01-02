@@ -12,6 +12,7 @@
 
 import { buildChainAgentLines } from "./router-chain";
 import { buildHeartbeatLines, buildWanScriptLines, buildVoucherSyncLines } from "./router-agents";
+import type { RosVersion } from "./router-provisioning";
 import {
   buildBootSyncLines,
   buildSchedulerLines,
@@ -29,6 +30,8 @@ export type RscInput = {
   chainUrl: string;
   loginUrl: string;
   marker: string;
+  /** Defaults to 6. */
+  ros?: RosVersion;
 };
 
 const IFACES_SCRIPT = (url: string) => `
@@ -40,11 +43,12 @@ const IFACES_SCRIPT = (url: string) => `
 :do { /tool fetch url="${url}" http-method=post http-data=$d mode=https keep-result=no } on-error={ :log warning "NetGrid: interface push failed" }
 `;
 
-const SYNC_SCRIPT = (url: string) => `
+// RouterOS 7 runs a verbose import one line at a time, which loses :local values between lines.
+const SYNC_SCRIPT = (url: string, ros: RosVersion) => `
 :do {
   /tool fetch url="${url}" dst-path=netgrid-sync.rsc mode=https
   :delay 2s
-  /import file-name=netgrid-sync.rsc verbose=yes
+  /import file-name=netgrid-sync.rsc verbose=${ros === 7 ? "no" : "yes"}
 } on-error={ :log warning "NetGrid: user sync failed" }
 `;
 
@@ -53,6 +57,7 @@ const addIfMissing = (find: string, add: string, failure: string) =>
   `:do { :if ([:len [find ${find}]] = 0) do={ add ${add} } } on-error={ :log warning "${failure}" }`;
 
 export function buildRsc(p: RscInput): string {
+  const ros = p.ros ?? 6;
   const portalHost = new URL(p.portalUrl).host;
   return `# NetGrid auto-config for ${p.tenantName}
 # Layout: ether1 = Internet (WAN, DHCP client). ether2-ether5 + Wi-Fi (wlan/wifi) = customer LAN bridge
@@ -124,8 +129,8 @@ ${addIfMissing('where comment="netgrid pppoe"', 'chain=srcnat src-address=10.10.
 # sync every 5 minutes) does not rewrite the router's configuration.
 ${buildWanScriptLines().join("\n")}
 ${buildScriptInstallLines("netgrid-ifaces", IFACES_SCRIPT(p.interfacesUrl)).join("\n")}
-${buildScriptInstallLines("netgrid-sync", SYNC_SCRIPT(p.syncUrl)).join("\n")}
-${buildHeartbeatLines(p.callbackUrl).join("\n")}
+${buildScriptInstallLines("netgrid-sync", SYNC_SCRIPT(p.syncUrl, ros)).join("\n")}
+${buildHeartbeatLines(p.callbackUrl, ros).join("\n")}
 ${buildVoucherSyncLines(p.voucherSyncUrl).join("\n")}
 ${buildSchedulerLines("netgrid-wan", "1m", "netgrid-wan").join("\n")}
 ${buildSchedulerLines("netgrid-ifaces", "5m", "netgrid-ifaces").join("\n")}
@@ -161,7 +166,7 @@ ${routerosInstallLoginPage({ loginUrl: p.loginUrl, marker: p.marker })}
 :do {
   /tool fetch url="${p.syncUrl}" dst-path=netgrid-sync.rsc mode=https
   :delay 2s
-  /import file-name=netgrid-sync.rsc verbose=yes
+  /import file-name=netgrid-sync.rsc verbose=${ros === 7 ? "no" : "yes"}
 } on-error={ :log warning "NetGrid: initial sync failed" }
 :put "NetGrid auto-config applied. Portal: ${p.portalUrl}"
 `;
