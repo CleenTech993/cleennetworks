@@ -29,7 +29,8 @@ const HEARTBEAT_SCRIPT = `
 :local pc 0; :do { :set pc [:len [/ppp active find where service=pppoe]] } on-error={};
 :local wc 0; :do { :set wc [:len [/interface wireless registration-table find]] } on-error={};
 :if ($wc = 0) do={ :do { :set wc [:len [/interface wifi registration-table find]] } on-error={} };
-:local d ("cpu=" . $cpu . "&mem-free=" . $mf . "&mem-total=" . $mt . "&hdd-free=" . $hf . "&uptime=" . $up . "&temp=" . $temp . "&voltage=" . $volt . "&version=" . $ver . "&board=" . $board . "&arch=" . $arch . "&wan-ip=" . $wan . "&lan-ip=" . $lan . "&mac=" . $mac . "&uplink-mac=" . $umac . "&hotspot-clients=" . $hc . "&pppoe-clients=" . $pc . "&wireless-clients=" . $wc . "&latency=" . $ngLat . "&loss=" . $ngLoss . "&jitter=" . $ngJit . "&dns=" . $ngDns);
+:local wl ""; :do { :if ([:len [/system scheduler find where name=netgrid-failover]] > 0) do={ :set wl "main"; :if ([:tostr [/ip dhcp-client get [find interface=ether1] default-route-distance]] = "20") do={ :set wl "backup" } } } on-error={};
+:local d ("cpu=" . $cpu . "&mem-free=" . $mf . "&mem-total=" . $mt . "&hdd-free=" . $hf . "&uptime=" . $up . "&temp=" . $temp . "&voltage=" . $volt . "&version=" . $ver . "&board=" . $board . "&arch=" . $arch . "&wan-ip=" . $wan . "&lan-ip=" . $lan . "&mac=" . $mac . "&uplink-mac=" . $umac . "&hotspot-clients=" . $hc . "&pppoe-clients=" . $pc . "&wireless-clients=" . $wc . "&latency=" . $ngLat . "&loss=" . $ngLoss . "&jitter=" . $ngJit . "&dns=" . $ngDns . "&wan-link=" . $wl);
 :do {
   /tool fetch url="__URL__" http-method=post http-data=$d mode=https keep-result=no
 } on-error={ :log warning "NetGrid: heartbeat failed" }

@@ -3164,6 +3164,8 @@ export type Database = {
       };
       routers: {
         Row: {
+          wan_active: string | null
+          wan_changed_at: string | null
           wan_slow_ms: number | null;
           wan2_interface: string | null;
           architecture: string | null;
@@ -3221,6 +3223,8 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          wan_active?: string | null
+          wan_changed_at?: string | null
           wan_slow_ms?: number | null;
           wan2_interface?: string | null;
           architecture?: string | null;
@@ -3277,6 +3281,8 @@ export type Database = {
           wireless_clients_count?: number;
         };
         Update: {
+          wan_active?: string | null
+          wan_changed_at?: string | null
           wan_slow_ms?: number | null;
           wan2_interface?: string | null;
           architecture?: string | null;

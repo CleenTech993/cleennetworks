@@ -10960,4 +10960,11 @@ ALTER TABLE public.routers ADD COLUMN IF NOT EXISTS wan_slow_ms int
   CHECK (wan_slow_ms IN (150, 250, 400));
 -- END MIGRATION: supabase/migrations/20270103000000_wan_slow.sql
 
+-- BEGIN MIGRATION: supabase/migrations/20270104000000_wan_status.sql
+-- Which internet link a MikroTik with failover is using right now.
+ALTER TABLE public.routers ADD COLUMN IF NOT EXISTS wan_active text
+  CHECK (wan_active IN ('main','backup'));
+ALTER TABLE public.routers ADD COLUMN IF NOT EXISTS wan_changed_at timestamptz;
+-- END MIGRATION: supabase/migrations/20270104000000_wan_status.sql
+
 -- End of generated migration script.

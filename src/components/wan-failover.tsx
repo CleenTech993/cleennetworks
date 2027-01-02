@@ -26,6 +26,21 @@ export function WanFailover({ routerId }: { routerId: string }) {
     setSlow(saved.data?.slow ?? "");
   }, [saved.data]);
 
+  // Separate from the settings, so the controls still work if the status columns are missing.
+  const status = useQuery({
+    queryKey: ["wan-status", routerId],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("routers")
+        .select("wan_active,wan_changed_at")
+        .eq("id", routerId)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const save = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase
@@ -48,6 +63,16 @@ export function WanFailover({ routerId }: { routerId: string }) {
 
   return (
     <div className="mt-3 rounded-md border p-3 text-xs">
+      {status.data?.wan_active && (
+        <p
+          role="status"
+          className={`mb-2 font-medium ${status.data.wan_active === "backup" ? "text-warning" : "text-success"}`}
+        >
+          Now using the {status.data.wan_active === "backup" ? "backup" : "main"} internet
+          {status.data.wan_changed_at &&
+            ` since ${new Date(status.data.wan_changed_at).toLocaleString()}`}
+        </p>
+      )}
       <label className="flex flex-wrap items-center gap-2">
         Backup internet (WAN2) port
         <select

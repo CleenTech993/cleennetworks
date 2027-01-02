@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { TablesUpdate } from "@/integrations/supabase/types";
+import { recordWanLink } from "@/lib/wan-status.server";
 import { dispatchPendingAlerts } from "@/lib/alerts.server";
 import { authenticateRouter, isMissingSchema } from "@/lib/router-auth.server";
 import { computeConnectedClientsCount, wouldCreateChainCycle } from "@/lib/router-chain";
@@ -109,6 +110,7 @@ async function handleHeartbeat(request: Request, token: string) {
   const prev = auth.router;
 
   const nowIso = new Date().toISOString();
+  await recordWanLink(prev.id, prev.tenant_id, q.get("wan-link"));
 
   // Read existing chain/client metadata (optional — falls back cleanly if migration is not yet applied).
   const { data: currentRouter, error: currentRouterError } = await supabaseAdmin
