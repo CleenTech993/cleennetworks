@@ -49,7 +49,7 @@ ${
     :if (($got = 0) || ($ngBad >= 4)) do={
       :if ([/ping ${BACKUP_CHECK_IP} count=5] >= 4) do={
         /ip dhcp-client set $c default-route-distance=20
-        /ip firewall connection remove [find]
+        :do { /ip firewall connection remove [find] } on-error={}
         :set ngGood 0
         :log warning "NetGrid: main internet is down or slow, using the backup"
       }
@@ -59,7 +59,7 @@ ${
     :if (($got > 0) && ([/ping ${BACKUP_CHECK_IP} count=5] = 0)) do={ :set back true }
     :if ($back) do={
       /ip dhcp-client set $c default-route-distance=1
-      /ip firewall connection remove [find]
+      :do { /ip firewall connection remove [find] } on-error={}
       :set ngBad 0
       :log info "NetGrid: back on the main internet"
     }

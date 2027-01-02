@@ -297,7 +297,7 @@ __KNOWN_NODES__
     :do {
       :local iface [:tostr [/ip neighbor get $nb interface]]
       :local iname [:tostr [/ip neighbor get $nb interface-name]]
-      :if (($iface != "ether1") && ($iname != "ether1")) do={
+      :if (($iface != "ether1") && ($iname != "ether1") && ([:len [/ip dhcp-client find where comment="netgrid-wan2" and interface=$iface]] = 0)) do={
         :local mac [:tostr [/ip neighbor get $nb mac-address]]
         :local ip [:tostr [/ip neighbor get $nb address]]
         :local id [:tostr [/ip neighbor get $nb identity]]
