@@ -59,7 +59,16 @@ export function WanFailover({ routerId }: { routerId: string }) {
     onError: (error: Error) => toast.error(error.message),
   });
 
-  if (saved.isError) return null;
+  // A failed background refresh keeps the last saved values, so only a first load can show this.
+  if (saved.isError && !saved.data)
+    return (
+      <div role="alert" className="mt-3 rounded-md border p-3 text-xs">
+        Could not load the backup internet settings.{" "}
+        <button type="button" className="underline" onClick={() => void saved.refetch()}>
+          Try again
+        </button>
+      </div>
+    );
 
   return (
     <div className="mt-3 rounded-md border p-3 text-xs">
